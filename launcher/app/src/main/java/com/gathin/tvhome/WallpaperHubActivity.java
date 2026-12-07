@@ -944,6 +944,10 @@ public final class WallpaperHubActivity extends Activity {
             val.setText(formatClock(fmt[0]) + "  ›");
         }));
 
+        String curCity = WeatherWidget.getManualCity(this);
+        settingsContainer.addView(makeSettingRow(tr("Город погоды", "Weather City"),
+                curCity.isEmpty() ? tr("Авто", "Auto") : curCity, dp, val -> showCityDialog(val)));
+
         // Section 3: System
         settingsContainer.addView(makeSectionHeader(tr("СИСТЕМА", "SYSTEM"), dp, true));
 
@@ -983,6 +987,39 @@ public final class WallpaperHubActivity extends Activity {
         settingsContainer.addView(makeSettingRow(tr("Настройки ТВ (Android)", "TV Settings (Android)"), tr("Открыть", "Open"), dp, val -> {
             try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) {}
         }));
+    }
+
+    private void showCityDialog(TextView valView) {
+        EditText input = new EditText(this);
+        input.setHint(tr("Например: Лабинск, Москва, London", "e.g. Labinsk, London, Tokyo"));
+        input.setText(WeatherWidget.getManualCity(this));
+        input.setSingleLine(true);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(tr("Город погоды", "Weather City"))
+                .setView(input)
+                .setPositiveButton(tr("Найти и сохранить", "Search & Save"), (d, w) -> {
+                    String q = input.getText().toString().trim();
+                    if (q.isEmpty()) return;
+                    valView.setText(tr("Поиск...", "Searching...") + "  ›");
+                    WeatherWidget.searchCityAsync(q, isRu(), (city, lat, lon) -> {
+                        if (city != null && lat != null && lon != null) {
+                            WeatherWidget.setManualLocation(this, city, lat, lon);
+                            markLayoutChanged();
+                            valView.setText(city + "  ›");
+                        } else {
+                            String prev = WeatherWidget.getManualCity(this);
+                            valView.setText((prev.isEmpty() ? tr("Авто", "Auto") : prev) + "  ›");
+                            Toast.makeText(this, tr("Город не найден", "City not found"), Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                })
+                .setNeutralButton(tr("Авто (геолокация)", "Auto (GPS/IP)"), (d, w) -> {
+                    WeatherWidget.setManualLocation(this, null, null, null);
+                    markLayoutChanged();
+                    valView.setText(tr("Авто", "Auto") + "  ›");
+                })
+                .setNegativeButton(tr("Отмена", "Cancel"), null)
+                .show();
     }
 
     private void showUpdateDialog(AppUpdater.ReleaseInfo info, TextView statusView) {
