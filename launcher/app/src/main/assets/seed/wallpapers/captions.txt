@@ -1,0 +1,8 @@
+01_alps_switzerland.jpg=Альпы · Швейцария
+02_emerald_lake.jpg=Изумрудное озеро · Канада
+03_blue_horizons.jpg=Голубые горизонты · Океан
+04_atacama_chile.jpg=Пустыня Атакама · Чили
+05_occitanie_france.jpg=Окситания · Франция
+06_alpine_waterscape.jpg=Альпийская долина · Озеро
+07_mount_baker.jpg=Гора Бейкер · Вашингтон
+08_shrine_pass.jpg=Перевал Шрайн · Колорадо
