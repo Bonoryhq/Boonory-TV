@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Screensaver (ClockDream / ClockActivity): tvOS Aerial / Ambient minimal translucent corner layout. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FF000000">
+
+    <ImageView
+        android:id="@+id/dreamAmbient"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:importantForAccessibility="no" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="220dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/dream_bottom_scrim" />
+
+    <LinearLayout
+        android:id="@+id/dreamContent"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="42dp"
+        android:layout_marginBottom="36dp"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:baselineAligned="true">
+
+            <TextClock
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:format12Hour="h:mm"
+                android:format24Hour="HH:mm"
+                android:textColor="#BAFFFFFF"
+                android:textSize="76sp"
+                android:fontFamily="@string/font_light"
+                android:letterSpacing="-0.03"
+                android:fontFeatureSettings="tnum"
+                android:shadowColor="#4D000000"
+                android:shadowDx="0"
+                android:shadowDy="3"
+                android:shadowRadius="14"
+                android:includeFontPadding="false" />
+
+            <TextClock
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:format12Hour="a"
+                android:format24Hour=""
+                android:textColor="#80FFFFFF"
+                android:textSize="16sp"
+                android:fontFamily="@string/font_medium"
+                android:letterSpacing="0.08"
+                android:shadowColor="#4D000000"
+                android:shadowDx="0"
+                android:shadowDy="2"
+                android:shadowRadius="6"
+                android:textAllCaps="true" />
+        </LinearLayout>
+
+        <TextClock
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="2dp"
+            android:format12Hour="@string/date_format"
+            android:format24Hour="@string/date_format"
+            android:textColor="#80FFFFFF"
+            android:textSize="14sp"
+            android:fontFamily="@string/font_regular"
+            android:letterSpacing="0.16"
+            android:shadowColor="#4D000000"
+            android:shadowDx="0"
+            android:shadowDy="2"
+            android:shadowRadius="6"
+            android:textAllCaps="true" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/dreamWeather"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="42dp"
+        android:layout_marginBottom="36dp"
+        android:background="@drawable/dream_weather_bg"
+        android:fontFamily="@string/font_regular"
+        android:paddingStart="16dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="9dp"
+        android:shadowColor="#4D000000"
+        android:shadowDx="0"
+        android:shadowDy="2"
+        android:shadowRadius="6"
+        android:textColor="#BFFFFFFF"
+        android:textSize="15sp"
+        android:visibility="gone" />
+</FrameLayout>
