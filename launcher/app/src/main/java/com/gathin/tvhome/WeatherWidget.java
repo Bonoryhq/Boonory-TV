@@ -96,7 +96,27 @@ final class WeatherWidget {
         }, "weather-geo").start();
     }
 
+    static void setManualLocation(Context ctx, String city, String lat, String lon) {
+        SharedPreferences.Editor ed = ctx.getApplicationContext()
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
+        if (city == null || city.trim().isEmpty()) {
+            ed.remove("manual_city").remove("manual_lat").remove("manual_lon");
+        } else {
+            ed.putString("manual_city", city.trim())
+              .putString("manual_lat", lat)
+              .putString("manual_lon", lon);
+        }
+        ed.remove("ts_ru").remove("ts_en").apply();
+    }
+
     private static Geo resolveGeo(Context ctx, boolean ru) {
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String manualCity = prefs.getString("manual_city", "");
+        String manualLat = prefs.getString("manual_lat", "");
+        String manualLon = prefs.getString("manual_lon", "");
+        if (!manualCity.isEmpty() && !manualLat.isEmpty() && !manualLon.isEmpty()) {
+            return new Geo(manualLat, manualLon, manualCity);
+        }
         if (ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             try {
                 LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
