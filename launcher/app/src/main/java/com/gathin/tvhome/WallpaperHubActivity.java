@@ -822,7 +822,7 @@ public final class WallpaperHubActivity extends Activity {
                 runOnUiThread(() -> {
                     downloadPct.remove(downloadKey);
                     if (ok) {
-                        String activePack = homeTarget ? WallpaperPacks.getHomePackId(this) : WallpaperPacks.getSleepPackId(this);
+                        String activePack = homeTarget ? WallpaperPacks.getHomePackId(WallpaperHubActivity.this) : WallpaperPacks.getSleepPackId(WallpaperHubActivity.this);
                         if (packId.equals(activePack)) {
                             getSharedPreferences("wallpaper_rotation", MODE_PRIVATE).edit()
                                     .putString(homeTarget ? "image" : "sleep_image", item.fileName)
