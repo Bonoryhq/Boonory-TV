@@ -145,9 +145,10 @@ final class WallpaperPacks {
     }
 
     static List<PackInfo> listPacks(Context ctx) {
+        boolean ru = "ru".equalsIgnoreCase(Locale.getDefault().getLanguage());
         Map<String, PackInfo> map = new LinkedHashMap<>();
-        map.put(DEFAULT_PACK_ID, new PackInfo(DEFAULT_PACK_ID, "Главный набор (по умолчанию)", defaultWallpapersDir(ctx)));
-        map.put(SLEEP_PACK_ID, new PackInfo(SLEEP_PACK_ID, "Ночной / Сон (отдельный)", packDir(ctx, SLEEP_PACK_ID)));
+        map.put(DEFAULT_PACK_ID, new PackInfo(DEFAULT_PACK_ID, ru ? "Главный набор (по умолчанию)" : "Home Pack (default)", defaultWallpapersDir(ctx)));
+        map.put(SLEEP_PACK_ID, new PackInfo(SLEEP_PACK_ID, ru ? "Ночной / Сон (отдельный)" : "Night / Sleep", packDir(ctx, SLEEP_PACK_ID)));
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         Set<String> custom = prefs.getStringSet(KEY_CUSTOM_PACKS, Collections.emptySet());
         List<String> sorted = new ArrayList<>(custom);

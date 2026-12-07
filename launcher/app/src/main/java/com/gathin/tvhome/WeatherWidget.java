@@ -46,7 +46,8 @@ final class WeatherWidget {
         inFlight = true;
         new Thread(() -> {
             try {
-                Geo geo = resolveGeo(app);
+                boolean ru = "ru".equalsIgnoreCase(Locale.getDefault().getLanguage());
+                Geo geo = resolveGeo(app, ru);
                 String url = "https://api.open-meteo.com/v1/forecast?latitude=" + geo.lat
                         + "&longitude=" + geo.lon + "&current=temperature_2m,weather_code&timezone=auto";
                 JSONObject json = getJson(url);
@@ -55,7 +56,7 @@ final class WeatherWidget {
                 int temp = (int) Math.round(cur.getDouble("temperature_2m"));
                 int code = cur.getInt("weather_code");
                 String icon = weatherIcon(code);
-                String desc = weatherDesc(code);
+                String desc = weatherDesc(code, ru);
                 String sign = temp > 0 ? "+" : "";
                 String city = geo.city.isEmpty() ? "" : geo.city;
                 String badge = sign + temp + "°C " + icon + (city.isEmpty() ? "" : " " + city.toUpperCase(Locale.ROOT));
@@ -73,7 +74,7 @@ final class WeatherWidget {
         }, "weather-geo").start();
     }
 
-    private static Geo resolveGeo(Context ctx) {
+    private static Geo resolveGeo(Context ctx, boolean ru) {
         if (ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             try {
                 LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
@@ -87,14 +88,15 @@ final class WeatherWidget {
                 }
             } catch (Throwable ignored) {}
         }
+        String lang = ru ? "ru" : "en";
         try {
-            JSONObject ipwho = getJson("https://ipwho.is/?lang=ru");
+            JSONObject ipwho = getJson("https://ipwho.is/?lang=" + lang);
             if (ipwho != null && ipwho.optBoolean("success", false)) {
                 String city = ipwho.optString("city", "");
                 String lat = String.valueOf(ipwho.getDouble("latitude"));
                 String lon = String.valueOf(ipwho.getDouble("longitude"));
                 if ("Отрадная".equalsIgnoreCase(city) || "Otradnaya".equalsIgnoreCase(city)) {
-                    city = "Лабинск";
+                    city = ru ? "Лабинск" : "Labinsk";
                     lat = "44.6350";
                     lon = "40.7286";
                 }
@@ -102,13 +104,13 @@ final class WeatherWidget {
             }
         } catch (Throwable ignored) {}
         try {
-            JSONObject ipapi = getJson("http://ip-api.com/json/?lang=ru&fields=status,city,lat,lon");
+            JSONObject ipapi = getJson("http://ip-api.com/json/?lang=" + lang + "&fields=status,city,lat,lon");
             if (ipapi != null && "success".equals(ipapi.optString("status"))) {
                 String city = ipapi.optString("city", "");
                 String lat = String.valueOf(ipapi.getDouble("lat"));
                 String lon = String.valueOf(ipapi.getDouble("lon"));
                 if ("Отрадная".equalsIgnoreCase(city) || "Otradnaya".equalsIgnoreCase(city)) {
-                    city = "Лабинск";
+                    city = ru ? "Лабинск" : "Labinsk";
                     lat = "44.6350";
                     lon = "40.7286";
                 }
@@ -157,14 +159,14 @@ final class WeatherWidget {
         return "🌧";
     }
 
-    private static String weatherDesc(int code) {
-        if (code == 0) return "Ясно";
-        if (code <= 2) return "Малооблачно";
-        if (code == 3) return "Пасмурно";
-        if (code == 45 || code == 48) return "Туман";
-        if ((code >= 71 && code <= 77) || code >= 85) return "Снег";
-        if (code >= 95) return "Гроза";
-        return "Дождь";
+    private static String weatherDesc(int code, boolean ru) {
+        if (code == 0) return ru ? "Ясно" : "Clear";
+        if (code <= 2) return ru ? "Малооблачно" : "Partly cloudy";
+        if (code == 3) return ru ? "Пасмурно" : "Cloudy";
+        if (code == 45 || code == 48) return ru ? "Туман" : "Fog";
+        if ((code >= 71 && code <= 77) || code >= 85) return ru ? "Снег" : "Snow";
+        if (code >= 95) return ru ? "Гроза" : "Thunderstorm";
+        return ru ? "Дождь" : "Rain";
     }
 
     private static final class Geo {

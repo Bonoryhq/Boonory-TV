@@ -1,72 +1,74 @@
 # Boonory TV
 
+**English** | [Русский](README.ru.md)
+
 [![CI](https://github.com/Bonoryhq/Boonory-TV/actions/workflows/ci.yml/badge.svg)](https://github.com/Bonoryhq/Boonory-TV/actions/workflows/ci.yml)
 
-Универсальный минималистичный лаунчер для **любого Android TV / Google TV** (Android 8.0+) в стиле **Apple tvOS** с живыми видеообоями, боковой панелью управления, виджетом погоды по геолокации и настраиваемым экраном сна.
+A universal, minimalist **Apple tvOS-inspired launcher** for **any Android TV / Google TV** device (Android 8.0+) featuring hardware-accelerated live video wallpapers, a translucent side control panel, geolocation weather, and a customizable ambient sleep screen.
 
-> Проект основан на [CleanYourTV](https://github.com/Gathin23/cleanyourtv) и доработан под современный tvOS-дизайн и живые видеосцены.
-
----
-
-## Возможности
-
-- **Живые видеообои (`MP4` / `MOV` / `WebM`)** — аппаратное зацикленное воспроизведение без тормозов на главном экране и на экране сна (а для фото — плавный Ken Burns).
-- **Раздельные наборы для Дома и Сна** — создавай, выбирай и удаляй собственные наборы обоев прямо с пульта ТВ.
-- **Боковая панель в стиле Apple tvOS** — управление обоями, наборами, фильтрами и настройками поверх главного экрана с мгновенным применением без перезапуска.
-- **Онлайн-каталог живых сцен и предпросмотр** — фильтры (`Все`, `Видео`, `Аниме`, `Природа`, `Города`, `Свои`), живой поиск по названию, предпросмотр перед скачиванием, параллельная загрузка нескольких сцен и переключатель `18+`.
-- **Гибкая настройка звука и смены обоев** — регулировка громкости видео (`Выкл / 25%–100%`) отдельно для Дома и Сна, выбор интервала (`1 мин / 5 мин / 15 мин / 30 мин / 1 час / Вручную`) и порядка (`Случайно / По порядку`).
-- **Экран сна (`ClockDream` / `ClockActivity`)** — аккуратные полупрозрачные часы в левом нижнем углу, виджет погоды в правом нижнем углу и живой фон.
-- **Погода по геолокации** — автоматическое определение местоположения и отображение актуальной погоды.
-- **Готовность «из коробки»** — в APK уже вшиты базовый конфиг, пейзажные обои и живой набор.
+> Built on top of [CleanYourTV](https://github.com/Gathin23/cleanyourtv), redesigned with modern tvOS typography, live video scenes, and a self-contained out-of-the-box setup.
 
 ---
 
-## Установка
+## Features
 
-### Способ 1: Прямо на телевизоре (без ПК)
-1. Скачай свежий архив **`boonory-tv-apks`** из вкладки [**Actions**](https://github.com/Bonoryhq/Boonory-TV/actions) (или APK из релизов).
-2. Перенеси `app-debug.apk` (или `app-release.apk`) на ТВ через флешку, локальную сеть или приложение *Send Files to TV* / *Downloader*.
-3. Установи APK через любой файловый менеджер на ТВ.
+- **Live Video Wallpapers (`MP4` / `MOV` / `WebM`)** — smooth, looping hardware-decoded video backgrounds for both Home and Sleep screens (plus gentle Ken Burns motion for photos).
+- **Separate Packs for Home & Sleep** — create, switch, and delete custom wallpaper packs directly with your TV remote.
+- **Apple tvOS Side Control Panel** — manage wallpapers, packs, filters, and settings over the Home screen with instant, seamless updates (no launcher restart).
+- **Online Live Scene Catalog & Preview** — category filters (`All`, `Video`, `Anime`, `Nature`, `Cities`, `Local`), real-time title search, live preview card, parallel multi-downloads, and an optional `18+` toggle.
+- **Audio & Rotation Controls** — adjust video wallpaper volume (`Off / 25%–100%`) separately for Home and Sleep, plus rotation interval (`1 min – 1 hr / Manual`) and order (`Shuffle / In order`).
+- **Ambient Sleep Screen (`ClockDream` / `ClockActivity`)** — subtle translucent bottom-left clock, weather pill in the bottom-right, and live video background.
+- **Geolocation Weather** — automatic location-based current weather on both Home and Sleep screens.
+- **Bilingual UI** — supports English, Russian, and 25+ system locales.
 
-### Способ 2: Через ADB с компьютера
-1. Включи **Отладку по сети / USB** в настройках разработчика на ТВ.
-2. Подключись и установи APK:
+---
+
+## Installation
+
+### Option 1: Directly on your TV (No PC required)
+1. Download the latest **`boonory-tv-apks`** artifact from the [**Actions**](https://github.com/Bonoryhq/Boonory-TV/actions) tab (or Releases).
+2. Transfer `app-debug.apk` (or `app-release.apk`) to your TV via USB drive, *Send Files to TV*, or *Downloader*.
+3. Install the APK using any file manager on your TV.
+
+### Option 2: Via ADB from a computer
+1. Enable **USB / Network Debugging** in Android TV Developer Options.
+2. Connect and install:
    ```bash
-   adb connect <IP_ТЕЛЕВИЗОРА>:5555
+   adb connect <TV_IP>:5555
    adb install -r app-debug.apk
    ```
-3. *(Рекомендуется)* Назначь **Boonory TV** домашним экраном и системной заставкой по умолчанию:
+3. *(Recommended)* Set **Boonory TV** as your default Home launcher and system screensaver:
    ```bash
    adb shell cmd package set-home-activity com.gathin.tvhome/.MainActivity
    adb shell settings put secure screensaver_components com.gathin.tvhome/.ClockDream
    adb shell pm grant com.gathin.tvhome android.permission.ACCESS_COARSE_LOCATION
    ```
 
-> **Примечание для некоторых оболочек:** если стандартный лаунчер системы перехватывает кнопку **Home**, его можно отключить для текущего пользователя (`adb shell pm disable-user --user 0 <пакет_стокового_лаунчера>`) или назначить запуск Boonory TV через **Button Mapper** / встроенный сервис доступности.
+> **Note for some TV firmwares:** if the stock launcher keeps intercepting the **Home** button, disable it for user 0 (`adb shell pm disable-user --user 0 <stock_launcher_package>`) or map the Home button with **Button Mapper** / the built-in accessibility helper.
 
 ---
 
-## Свои обои и наборы
+## Custom Wallpapers & Packs
 
-- **Из онлайн-каталога:** нажми кнопку настроек в правом верхнем углу главного экрана → вкладка **Обои** → выбери **Дом** или **Сон** и добавь нужные сцены в 1 клик.
-- **Локальные файлы:** скопируй любые `.mp4`, `.mov`, `.webm`, `.jpg` или `.png` в одну из папок на ТВ:
+- **Online Catalog:** press the top-right settings icon on the Home screen → **Wallpapers** tab → toggle **Home** or **Sleep** → add any live scene in one click.
+- **Local Files:** copy `.mp4`, `.mov`, `.webm`, `.jpg`, or `.png` files into any of these folders on your TV:
   - `/sdcard/Download/`
   - `/sdcard/Movies/`
   - `/sdcard/Pictures/`
   - `/sdcard/Android/data/com.gathin.tvhome/files/custom/`
 
-  Они автоматически появятся в фильтре **Свои** внутри боковой панели.
+  They will appear automatically under the **Local** filter.
 
 ---
 
-## Сборка из исходников
+## Building from Source
 
-Требуются **JDK 17** и **Android SDK (API 34)**:
+Requires **JDK 17** and **Android SDK (API 34)**:
 
 ```bash
 cd launcher
 ./gradlew assembleDebug -PHOME_KEY_SERVICE=1
 ```
 
-Готовый APK появится по пути:
+Output APK:
 `launcher/app/build/outputs/apk/debug/app-debug.apk`

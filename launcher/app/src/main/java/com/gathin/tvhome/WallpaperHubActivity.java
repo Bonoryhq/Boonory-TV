@@ -97,6 +97,14 @@ public final class WallpaperHubActivity extends Activity {
     private final ExecutorService previewLoader = Executors.newFixedThreadPool(2);
     private final LruCache<String, Bitmap> previewCache = new LruCache<>(20);
 
+    private boolean isRu() {
+        return "ru".equalsIgnoreCase(getResources().getConfiguration().getLocales().get(0).getLanguage());
+    }
+
+    private String tr(String ru, String en) {
+        return isRu() ? ru : en;
+    }
+
     @Override
     protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(LauncherLocale.wrap(base));
@@ -141,6 +149,15 @@ public final class WallpaperHubActivity extends Activity {
         newPackInput = findViewById(R.id.newPackInput);
         btnCreatePackConfirm = findViewById(R.id.btnCreatePackConfirm);
         settingsContainer = findViewById(R.id.settingsContainer);
+
+        tabScenes.setText(tr("Обои", "Wallpapers"));
+        tabSettings.setText(tr("Настройки", "Settings"));
+        targetHome.setText(tr("Дом", "Home"));
+        targetSleep.setText(tr("Сон", "Sleep"));
+        searchInput.setHint(tr("🔍 Поиск по названию...", "🔍 Search scenes..."));
+        btnClosePacks.setText(tr("Готово", "Done"));
+        newPackInput.setHint(tr("Название нового набора...", "New pack name..."));
+        btnCreatePackConfirm.setText(tr("+ Создать", "+ Create"));
 
         tabScenes.setOnClickListener(v -> switchTab(false));
         tabSettings.setOnClickListener(v -> switchTab(true));
@@ -315,7 +332,7 @@ public final class WallpaperHubActivity extends Activity {
                 .replace(" (отдельный)", "");
         if ("Главный набор".equals(title)) title = "Главный";
         if ("Ночной / Сон".equals(title)) title = "Ночной";
-        btnPacksManager.setText("Набор: " + title + " " + (showingPacksManager ? "▴" : "▾"));
+        btnPacksManager.setText(tr("Набор: ", "Pack: ") + title + " " + (showingPacksManager ? "▴" : "▾"));
         stylePill(btnPacksManager, showingPacksManager, btnPacksManager.hasFocus());
     }
 
@@ -352,14 +369,24 @@ public final class WallpaperHubActivity extends Activity {
         tv.setBackground(bg);
     }
 
+    private static final String[][] FILTERS_EN = {
+            {OnlineWallpaperCatalog.CAT_ALL, "All"},
+            {OnlineWallpaperCatalog.CAT_VIDEO, "Video"},
+            {OnlineWallpaperCatalog.CAT_ANIME, "Anime"},
+            {OnlineWallpaperCatalog.CAT_NATURE, "Nature"},
+            {OnlineWallpaperCatalog.CAT_CITY, "Cities"},
+            {OnlineWallpaperCatalog.CAT_CUSTOM, "Local"}
+    };
+
     private void buildFilters() {
         filterRow.removeAllViews();
         float dp = getResources().getDisplayMetrics().density;
-        for (int i = 0; i < FILTERS.length; i++) {
-            final String key = FILTERS[i][0];
+        String[][] filters = isRu() ? FILTERS : FILTERS_EN;
+        for (int i = 0; i < filters.length; i++) {
+            final String key = filters[i][0];
             final boolean active = key.equals(activeFilter);
             TextView chip = new TextView(this);
-            chip.setText(FILTERS[i][1]);
+            chip.setText(filters[i][1]);
             chip.setTextSize(12f);
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
@@ -681,19 +708,19 @@ public final class WallpaperHubActivity extends Activity {
         Config cfg = Config.load(this);
 
         // Section 1: Wallpapers & Audio
-        settingsContainer.addView(makeSectionHeader("ОБОИ И ЗВУК", dp, false));
+        settingsContainer.addView(makeSectionHeader(tr("ОБОИ И ЗВУК", "WALLPAPERS & AUDIO"), dp, false));
 
         final boolean[] nsfw = {WallpaperPacks.isNsfwEnabled(this)};
-        settingsContainer.addView(makeSettingRow("Контент 18+", nsfw[0] ? "Вкл" : "Выкл", dp, val -> {
+        settingsContainer.addView(makeSettingRow(tr("Контент 18+", "18+ Content"), nsfw[0] ? tr("Вкл", "On") : tr("Выкл", "Off"), dp, val -> {
             nsfw[0] = !nsfw[0];
             WallpaperPacks.setNsfwEnabled(this, nsfw[0]);
-            val.setText((nsfw[0] ? "Вкл" : "Выкл") + "  ›");
+            val.setText((nsfw[0] ? tr("Вкл", "On") : tr("Выкл", "Off")) + "  ›");
             reloadCatalog();
         }));
 
         final int[] rotSteps = {1, 5, 15, 30, 60, 0};
         final int[] curRot = {WallpaperPacks.getRotationMinutes(this, cfg.wallpaperRotationMinutes)};
-        settingsContainer.addView(makeSettingRow("Смена обоев", formatRot(curRot[0]), dp, val -> {
+        settingsContainer.addView(makeSettingRow(tr("Смена обоев", "Rotation"), formatRot(curRot[0]), dp, val -> {
             int idx = 0;
             for (int i = 0; i < rotSteps.length; i++) if (rotSteps[i] == curRot[0]) idx = i;
             curRot[0] = rotSteps[(idx + 1) % rotSteps.length];
@@ -703,60 +730,60 @@ public final class WallpaperHubActivity extends Activity {
         }));
 
         final String[] curOrder = {WallpaperPacks.getRotationOrder(this, cfg.wallpaperOrder)};
-        settingsContainer.addView(makeSettingRow("Порядок смены", "shuffle".equals(curOrder[0]) ? "Случайно" : "По порядку", dp, val -> {
+        settingsContainer.addView(makeSettingRow(tr("Порядок смены", "Order"), "shuffle".equals(curOrder[0]) ? tr("Случайно", "Shuffle") : tr("По порядку", "In order"), dp, val -> {
             curOrder[0] = "shuffle".equals(curOrder[0]) ? "sequential" : "shuffle";
             WallpaperPacks.setRotationOrder(this, curOrder[0]);
             markWallpaperChanged();
-            val.setText(("shuffle".equals(curOrder[0]) ? "Случайно" : "По порядку") + "  ›");
+            val.setText(("shuffle".equals(curOrder[0]) ? tr("Случайно", "Shuffle") : tr("По порядку", "In order")) + "  ›");
         }));
 
         final int[] volSteps = {0, 25, 50, 75, 100};
         final int[] homeVol = {WallpaperPacks.getHomeVolume(this)};
-        settingsContainer.addView(makeSettingRow("Звук видео (Дом)", homeVol[0] == 0 ? "Выкл" : homeVol[0] + "%", dp, val -> {
+        settingsContainer.addView(makeSettingRow(tr("Звук видео (Дом)", "Video Sound (Home)"), homeVol[0] == 0 ? tr("Выкл", "Off") : homeVol[0] + "%", dp, val -> {
             int idx = 0;
             for (int i = 0; i < volSteps.length; i++) if (volSteps[i] == homeVol[0]) idx = i;
             homeVol[0] = volSteps[(idx + 1) % volSteps.length];
             WallpaperPacks.setHomeVolume(this, homeVol[0]);
             markWallpaperChanged();
-            val.setText((homeVol[0] == 0 ? "Выкл" : homeVol[0] + "%") + "  ›");
+            val.setText((homeVol[0] == 0 ? tr("Выкл", "Off") : homeVol[0] + "%") + "  ›");
         }));
 
         final int[] sleepVol = {WallpaperPacks.getSleepVolume(this)};
-        settingsContainer.addView(makeSettingRow("Звук видео (Сон)", sleepVol[0] == 0 ? "Выкл" : sleepVol[0] + "%", dp, val -> {
+        settingsContainer.addView(makeSettingRow(tr("Звук видео (Сон)", "Video Sound (Sleep)"), sleepVol[0] == 0 ? tr("Выкл", "Off") : sleepVol[0] + "%", dp, val -> {
             int idx = 0;
             for (int i = 0; i < volSteps.length; i++) if (volSteps[i] == sleepVol[0]) idx = i;
             sleepVol[0] = volSteps[(idx + 1) % volSteps.length];
             WallpaperPacks.setSleepVolume(this, sleepVol[0]);
             markWallpaperChanged();
-            val.setText((sleepVol[0] == 0 ? "Выкл" : sleepVol[0] + "%") + "  ›");
+            val.setText((sleepVol[0] == 0 ? tr("Выкл", "Off") : sleepVol[0] + "%") + "  ›");
         }));
 
         // Section 2: Home Screen
-        settingsContainer.addView(makeSectionHeader("ГЛАВНЫЙ ЭКРАН", dp, true));
+        settingsContainer.addView(makeSectionHeader(tr("ГЛАВНЫЙ ЭКРАН", "HOME SCREEN"), dp, true));
 
-        settingsContainer.addView(makeSettingRow("Переставить приложения", "Док", dp, val -> {
+        settingsContainer.addView(makeSettingRow(tr("Переставить приложения", "Reorder Apps"), tr("Док", "Dock"), dp, val -> {
             setResult(RESULT_OK, new Intent().putExtra(LauncherSettingsActivity.EXTRA_REORDER, true));
             finish();
         }));
 
         final int[] cols = {cfg.columns};
-        settingsContainer.addView(makeSettingRow("Колонок в доке", cols[0] + " в ряд", dp, val -> {
+        settingsContainer.addView(makeSettingRow(tr("Колонок в доке", "Dock Columns"), String.valueOf(cols[0]), dp, val -> {
             cols[0] = cols[0] >= 7 ? 4 : cols[0] + 1;
             prefs.edit().putInt("columns", cols[0]).apply();
             markLayoutChanged();
-            val.setText(cols[0] + " в ряд  ›");
+            val.setText(cols[0] + "  ›");
         }));
 
         final boolean[] anim = {cfg.animations};
-        settingsContainer.addView(makeSettingRow("Анимации", anim[0] ? "Вкл" : "Выкл", dp, val -> {
+        settingsContainer.addView(makeSettingRow(tr("Анимации", "Animations"), anim[0] ? tr("Вкл", "On") : tr("Выкл", "Off"), dp, val -> {
             anim[0] = !anim[0];
             prefs.edit().putBoolean("animations", anim[0]).apply();
             markLayoutChanged();
-            val.setText((anim[0] ? "Вкл" : "Выкл") + "  ›");
+            val.setText((anim[0] ? tr("Вкл", "On") : tr("Выкл", "Off")) + "  ›");
         }));
 
         final String[] fmt = {cfg.clockFormat};
-        settingsContainer.addView(makeSettingRow("Формат времени", formatClock(fmt[0]), dp, val -> {
+        settingsContainer.addView(makeSettingRow(tr("Формат времени", "Clock Format"), formatClock(fmt[0]), dp, val -> {
             fmt[0] = "system".equals(fmt[0]) ? "24" : ("24".equals(fmt[0]) ? "12" : "system");
             prefs.edit().putString(Config.CLOCK_FORMAT_KEY, fmt[0]).apply();
             markLayoutChanged();
@@ -764,9 +791,9 @@ public final class WallpaperHubActivity extends Activity {
         }));
 
         // Section 3: System
-        settingsContainer.addView(makeSectionHeader("СИСТЕМА", dp, true));
+        settingsContainer.addView(makeSectionHeader(tr("СИСТЕМА", "SYSTEM"), dp, true));
 
-        settingsContainer.addView(makeSettingRow("Настройки ТВ (Android)", "Открыть", dp, val -> {
+        settingsContainer.addView(makeSettingRow(tr("Настройки ТВ (Android)", "TV Settings (Android)"), tr("Открыть", "Open"), dp, val -> {
             try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) {}
         }));
     }
@@ -781,14 +808,14 @@ public final class WallpaperHubActivity extends Activity {
         return tv;
     }
 
-    private static String formatRot(int min) {
-        if (min <= 0) return "Вручную";
-        if (min >= 60) return "1 час";
-        return min + " мин";
+    private String formatRot(int min) {
+        if (min <= 0) return tr("Вручную", "Manual");
+        if (min >= 60) return tr("1 час", "1 hr");
+        return min + tr(" мин", " min");
     }
 
-    private static String formatClock(String fmt) {
-        return "12".equals(fmt) ? "12ч" : ("24".equals(fmt) ? "24ч" : "Системный");
+    private String formatClock(String fmt) {
+        return "12".equals(fmt) ? tr("12ч", "12h") : ("24".equals(fmt) ? tr("24ч", "24h") : tr("Системный", "System"));
     }
 
     private interface ValueClick {
