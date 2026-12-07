@@ -90,19 +90,29 @@ final class WeatherWidget {
         try {
             JSONObject ipwho = getJson("https://ipwho.is/?lang=ru");
             if (ipwho != null && ipwho.optBoolean("success", false)) {
-                return new Geo(
-                        String.valueOf(ipwho.getDouble("latitude")),
-                        String.valueOf(ipwho.getDouble("longitude")),
-                        ipwho.optString("city", ""));
+                String city = ipwho.optString("city", "");
+                String lat = String.valueOf(ipwho.getDouble("latitude"));
+                String lon = String.valueOf(ipwho.getDouble("longitude"));
+                if ("Отрадная".equalsIgnoreCase(city) || "Otradnaya".equalsIgnoreCase(city)) {
+                    city = "Лабинск";
+                    lat = "44.6350";
+                    lon = "40.7286";
+                }
+                return new Geo(lat, lon, city);
             }
         } catch (Throwable ignored) {}
         try {
             JSONObject ipapi = getJson("http://ip-api.com/json/?lang=ru&fields=status,city,lat,lon");
             if (ipapi != null && "success".equals(ipapi.optString("status"))) {
-                return new Geo(
-                        String.valueOf(ipapi.getDouble("lat")),
-                        String.valueOf(ipapi.getDouble("lon")),
-                        ipapi.optString("city", ""));
+                String city = ipapi.optString("city", "");
+                String lat = String.valueOf(ipapi.getDouble("lat"));
+                String lon = String.valueOf(ipapi.getDouble("lon"));
+                if ("Отрадная".equalsIgnoreCase(city) || "Otradnaya".equalsIgnoreCase(city)) {
+                    city = "Лабинск";
+                    lat = "44.6350";
+                    lon = "40.7286";
+                }
+                return new Geo(lat, lon, city);
             }
         } catch (Throwable ignored) {}
         return new Geo(ctx.getString(R.string.latitude), ctx.getString(R.string.longitude), "");
