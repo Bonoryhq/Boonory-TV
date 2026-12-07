@@ -1159,6 +1159,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (gameDay != null) gameDay.start();
         sky.update();
         wallpaperPlayer.start();
+        centerDownOnHome = false;
+        AppUpdater.checkAsync(this, false, (update, cur, err) -> {
+            if (update != null && AppUpdater.shouldNotifyOnce(this, update.version)) {
+                boolean ru = "ru".equalsIgnoreCase(getResources().getConfiguration().getLocales().get(0).getLanguage());
+                Toast.makeText(this,
+                        ru ? "Доступно обновление Boonory TV v" + update.version + " · Откройте Настройки"
+                                : "Update available: Boonory TV v" + update.version + " · Open Settings",
+                        Toast.LENGTH_LONG).show();
+            }
+        });
         handler.postDelayed(minuteTick, MINUTE_MS);
         if (festive && lamp != null) {
             lamp.start();
@@ -1468,8 +1478,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * - a tile carried: arrows move it; Back (or OK) puts it down and the mode stays on for the next one.
      * Other keys (volume, Home) pass through; leaving the launcher ends the mode and saves.
      */
+    private boolean centerDownOnHome;
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        int kc = event.getKeyCode();
+        if (kc == KeyEvent.KEYCODE_DPAD_CENTER || kc == KeyEvent.KEYCODE_ENTER || kc == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) centerDownOnHome = true;
+            else if (event.getAction() == KeyEvent.ACTION_UP) {
+                if (!centerDownOnHome) return true;
+                centerDownOnHome = false;
+            }
+        }
         // A real key, not onUserInteraction: that also runs when the firmware starts Live TV over Home at power-on.
         if (event.getAction() == KeyEvent.ACTION_DOWN) HomeKeyService.keyOnHome();
         if (appLibrary != null && (event.getKeyCode() == KeyEvent.KEYCODE_BACK || event.getKeyCode() == KeyEvent.KEYCODE_ESCAPE)) {

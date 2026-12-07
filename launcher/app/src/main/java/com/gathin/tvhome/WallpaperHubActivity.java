@@ -793,9 +793,60 @@ public final class WallpaperHubActivity extends Activity {
         // Section 3: System
         settingsContainer.addView(makeSectionHeader(tr("СИСТЕМА", "SYSTEM"), dp, true));
 
+        final AppUpdater.ReleaseInfo[] pendingUpdate = {null};
+        final TextView[] updateValRef = {null};
+        LinearLayout updateRow = makeSettingRow(tr("Обновление Boonory TV", "Boonory TV Update"),
+                "v" + AppUpdater.currentVersion(this), dp, val -> {
+            if (pendingUpdate[0] != null) {
+                showUpdateDialog(pendingUpdate[0], val);
+            } else {
+                val.setText(tr("Проверка...", "Checking..."));
+                AppUpdater.checkAsync(this, true, (info, cur, err) -> {
+                    pendingUpdate[0] = info;
+                    if (info != null) {
+                        val.setText(tr("Доступна v", "v") + info.version + "  ›");
+                        showUpdateDialog(info, val);
+                    } else if (err != null) {
+                        val.setText(tr("Ошибка сети", "Network error") + "  ›");
+                    } else {
+                        val.setText("v" + cur + " · " + tr("Актуально", "Up to date") + "  ›");
+                        Toast.makeText(this, tr("Установлена последняя версия", "Already up to date"), Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
+        });
+        updateValRef[0] = (TextView) updateRow.getChildAt(1);
+        settingsContainer.addView(updateRow);
+
+        AppUpdater.checkAsync(this, false, (info, cur, err) -> {
+            pendingUpdate[0] = info;
+            if (updateValRef[0] != null && info != null) {
+                updateValRef[0].setText(tr("Доступна v", "Available v") + info.version + "  ›");
+                updateValRef[0].setTextColor(0xFF7EE787);
+            }
+        });
+
         settingsContainer.addView(makeSettingRow(tr("Настройки ТВ (Android)", "TV Settings (Android)"), tr("Открыть", "Open"), dp, val -> {
             try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) {}
         }));
+    }
+
+    private void showUpdateDialog(AppUpdater.ReleaseInfo info, TextView statusView) {
+        String notes = info.notes.isEmpty() ? tr("Улучшения и исправления ошибок.", "Improvements and bug fixes.") : info.notes;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(tr("Доступно обновление v", "Update available v") + info.version)
+                .setMessage(notes)
+                .setPositiveButton(tr("Скачать и установить", "Download & Install"), (d, w) -> {
+                    statusView.setText("0%");
+                    AppUpdater.downloadAndInstall(this, info, new AppUpdater.DownloadCallback() {
+                        @Override public void onProgress(int percent) { statusView.setText(percent + "%"); }
+                        @Override public void onDone(boolean ok) {
+                            statusView.setText(ok ? tr("Установка...", "Installing...") : tr("Ошибка", "Failed"));
+                        }
+                    });
+                })
+                .setNegativeButton(tr("Позже", "Later"), null)
+                .show();
     }
 
     private TextView makeSectionHeader(String title, float dp, boolean topSpace) {
