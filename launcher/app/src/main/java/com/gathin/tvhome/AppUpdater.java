@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -21,6 +22,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Checks GitHub Releases (Bonoryhq/Boonory-TV) for newer APK versions, reads patch notes,
@@ -52,6 +55,8 @@ final class AppUpdater {
     private static final String API_LATEST = "https://api.github.com/repos/Bonoryhq/Boonory-TV/releases/latest";
     private static final String PREFS = "app_updater";
     private static final long CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L;
+    private static final AtomicBoolean DOWNLOADING = new AtomicBoolean();
+    private static final long MAX_APK_BYTES = 200L * 1024 * 1024;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     static String currentVersion(Context ctx) {
@@ -98,7 +103,8 @@ final class AppUpdater {
                 conn.setReadTimeout(7000);
                 int code = conn.getResponseCode();
                 if (code == 404) {
-                    prefs.edit().putLong("last_check", System.currentTimeMillis()).apply();
+                    prefs.edit().putLong("last_check", System.currentTimeMillis())
+                            .remove("latest_ver").remove("latest_notes").remove("latest_url").apply();
                     MAIN.post(() -> cb.onResult(null, cur, null));
                     return;
                 }
@@ -141,7 +147,7 @@ final class AppUpdater {
                     MAIN.post(() -> cb.onResult(null, cur, null));
                 }
             } catch (Throwable e) {
-                MAIN.post(() -> cb.onResult(null, cur, e.getMessage()));
+                MAIN.post(() -> cb.onResult(null, cur, e.getMessage() == null ? "Update check failed" : e.getMessage()));
             } finally {
                 if (conn != null) conn.disconnect();
             }
@@ -149,14 +155,24 @@ final class AppUpdater {
     }
 
     static void downloadAndInstall(Activity activity, ReleaseInfo info, DownloadCallback cb) {
+        if (!DOWNLOADING.compareAndSet(false, true)) {
+            MAIN.post(() -> cb.onDone(false));
+            return;
+        }
         new Thread(() -> {
-            File dir = activity.getExternalFilesDir(null);
-            if (dir == null) dir = activity.getFilesDir();
+            File dir = new File(activity.getFilesDir(), "updates");
+            dir.mkdirs();
             File dst = new File(dir, "boonory-update.apk");
-            File tmp = new File(dir, "boonory-update.apk.part");
+            File tmp = new File(dir, "boonory-update.part.apk");
             HttpURLConnection conn = null;
             try {
-                conn = (HttpURLConnection) new URL(info.apkUrl).openConnection();
+                URL source = new URL(info.apkUrl);
+                if (!"https".equals(source.getProtocol()) || !"github.com".equalsIgnoreCase(source.getHost())
+                        || !source.getPath().startsWith("/Bonoryhq/Boonory-TV/releases/download/")) {
+                    MAIN.post(() -> cb.onDone(false));
+                    return;
+                }
+                conn = (HttpURLConnection) source.openConnection();
                 conn.setRequestProperty("User-Agent", "BoonoryTV");
                 conn.setConnectTimeout(10000);
                 conn.setReadTimeout(20000);
@@ -165,6 +181,7 @@ final class AppUpdater {
                     return;
                 }
                 long total = conn.getContentLengthLong();
+                if (total > MAX_APK_BYTES) throw new java.io.IOException("APK too large");
                 long read = 0;
                 int lastPct = -1;
                 try (InputStream in = conn.getInputStream();
@@ -174,6 +191,7 @@ final class AppUpdater {
                     while ((n = in.read(buf)) > 0) {
                         out.write(buf, 0, n);
                         read += n;
+                        if (read > MAX_APK_BYTES) throw new java.io.IOException("APK too large");
                         if (total > 0) {
                             int pct = (int) ((read * 100L) / total);
                             if (pct != lastPct) {
@@ -183,32 +201,50 @@ final class AppUpdater {
                         }
                     }
                 }
-                if (dst.exists()) dst.delete();
+                if (read == 0 || (total >= 0 && read != total)) throw new java.io.IOException("Incomplete APK");
+                if (!isCompatibleApk(activity, tmp)) throw new java.io.IOException("Incompatible APK");
+                if (dst.exists() && !dst.delete()) throw new java.io.IOException("Cannot replace APK");
                 if (!tmp.renameTo(dst) || dst.length() == 0) {
                     MAIN.post(() -> cb.onDone(false));
                     return;
                 }
                 MAIN.post(() -> {
-                    cb.onDone(true);
-                    installApk(activity, dst);
+                    cb.onDone(!activity.isFinishing() && !activity.isDestroyed() && installApk(activity, dst));
                 });
             } catch (Throwable ignored) {
                 tmp.delete();
                 MAIN.post(() -> cb.onDone(false));
             } finally {
                 if (conn != null) conn.disconnect();
+                tmp.delete();
+                DOWNLOADING.set(false);
             }
         }, "apk-download").start();
     }
 
-    private static void installApk(Activity activity, File apk) {
+    @SuppressWarnings("deprecation")
+    private static boolean isCompatibleApk(Context context, File apk) throws PackageManager.NameNotFoundException {
+        PackageManager pm = context.getPackageManager();
+        PackageInfo installed = pm.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNATURES);
+        PackageInfo candidate = pm.getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNATURES);
+        if (candidate == null || !context.getPackageName().equals(candidate.packageName)) return false;
+        long installedCode = android.os.Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
+        long candidateCode = android.os.Build.VERSION.SDK_INT >= 28 ? candidate.getLongVersionCode() : candidate.versionCode;
+        return candidateCode > installedCode && candidate.signatures != null && installed.signatures != null
+                && Arrays.equals(candidate.signatures, installed.signatures);
+    }
+
+    private static boolean installApk(Activity activity, File apk) {
         try {
             Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", apk);
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(uri, "application/vnd.android.package-archive");
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
             activity.startActivity(intent);
-        } catch (Throwable ignored) {}
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     static boolean isNewer(String remote, String local) {

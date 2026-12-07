@@ -122,6 +122,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean homeIgnoreChannelKeys;
     /** Launcher settings' change count this Home was built with (see onResume). */
     private long settingsRevision;
+    private long wallpaperRevision;
     /** Idle time on Home before ClockActivity; 0 is off (config.xml, home_idle_clock_minutes). */
     private long idleClockMs;
     /** Back on Home opens ClockActivity (config.xml, back_opens_clock). */
@@ -447,6 +448,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // signal level, so only it needs this minute's binder calls (about 7 ms on the UI thread).
             if (festive) updateWifiLabel();
             sky.update();
+            if (wallpaperRevision != WallpaperPacks.revision(MainActivity.this)) {
+                wallpaperRevision = WallpaperPacks.revision(MainActivity.this);
+                wallpaperPlayer.reloadFromPacks(MainActivity.this, Config.load(MainActivity.this));
+            }
             wallpaperPlayer.update();
             handler.postDelayed(this, MINUTE_MS);
         }
@@ -475,6 +480,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // off the list (needs WRITE_SECURE_SETTINGS, granted by build-and-install with RESTORE_KEY_SERVICES=1).
         if (cfg.restoreKeyServices) ServiceRepair.restore(this);
         settingsRevision = settingsRevision();
+        wallpaperRevision = WallpaperPacks.revision(this);
         applyViewInputsHandler(cfg.handleViewInputs);
         settingsKeycodes = cfg.settingsKeycodes;
         settingsKeyPanel = cfg.settingsKeyPanel;
@@ -1158,6 +1164,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (showStats) startStats();
         if (gameDay != null) gameDay.start();
         sky.update();
+        if (wallpaperRevision != WallpaperPacks.revision(this)) {
+            wallpaperRevision = WallpaperPacks.revision(this);
+            wallpaperPlayer.reloadFromPacks(this, Config.load(this));
+        }
         wallpaperPlayer.start();
         centerDownOnHome = false;
         AppUpdater.checkAsync(this, false, (update, cur, err) -> {
@@ -1201,6 +1211,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             recreate();
         } else if (requestCode == LAUNCHER_SETTINGS_REQUEST && resultCode == RESULT_OK) {
             if (data != null && data.getBooleanExtra("wallpaper_only", false) && wallpaperPlayer != null) {
+                wallpaperRevision = WallpaperPacks.revision(this);
                 wallpaperPlayer.reloadFromPacks(this, Config.load(this));
             } else {
                 recreate();

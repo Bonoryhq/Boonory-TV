@@ -17,8 +17,11 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Fetches current weather using device/IP geolocation and Open-Meteo, with 30-min caching. */
 final class WeatherWidget {
@@ -30,24 +33,35 @@ final class WeatherWidget {
     private static final String PREFS = "weather_cache";
     private static final long CACHE_MS = 30 * 60 * 1000L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static volatile boolean inFlight;
+    private static final Map<String, List<Callback>> WAITING = new HashMap<>();
 
     static void fetchAsync(Context context, Callback callback) {
         Context app = context.getApplicationContext();
         SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String cachedBadge = prefs.getString("badge", "");
-        String cachedWidget = prefs.getString("widget", "");
-        long ts = prefs.getLong("ts", 0L);
+        String locale = context.getResources().getConfiguration().getLocales().get(0).getLanguage();
+        String cachedBadge = prefs.getString("badge_" + locale, "");
+        String cachedWidget = prefs.getString("widget_" + locale, "");
+        long ts = prefs.getLong("ts_" + locale, 0L);
         if (!cachedBadge.isEmpty() && !cachedWidget.isEmpty()) {
             MAIN.post(() -> callback.onWeather(cachedBadge, cachedWidget));
             if (System.currentTimeMillis() - ts < CACHE_MS) return;
         }
-        if (inFlight) return;
-        inFlight = true;
+        synchronized (WAITING) {
+            List<Callback> listeners = WAITING.get(locale);
+            if (listeners != null) {
+                listeners.add(callback);
+                return;
+            }
+            listeners = new ArrayList<>();
+            listeners.add(callback);
+            WAITING.put(locale, listeners);
+        }
         new Thread(() -> {
+            String badge = null, widget = null;
             try {
-                boolean ru = "ru".equalsIgnoreCase(Locale.getDefault().getLanguage());
+                boolean ru = "ru".equalsIgnoreCase(locale);
                 Geo geo = resolveGeo(app, ru);
+                if (geo == null) return;
                 String url = "https://api.open-meteo.com/v1/forecast?latitude=" + geo.lat
                         + "&longitude=" + geo.lon + "&current=temperature_2m,weather_code&timezone=auto";
                 JSONObject json = getJson(url);
@@ -55,21 +69,29 @@ final class WeatherWidget {
                 JSONObject cur = json.getJSONObject("current");
                 int temp = (int) Math.round(cur.getDouble("temperature_2m"));
                 int code = cur.getInt("weather_code");
-                String icon = weatherIcon(code);
-                String desc = weatherDesc(code, ru);
+                String icon = WeatherCodes.icon(code);
+                String desc = WeatherCodes.description(code, ru);
                 String sign = temp > 0 ? "+" : "";
                 String city = geo.city.isEmpty() ? "" : geo.city;
-                String badge = sign + temp + "°C " + icon + (city.isEmpty() ? "" : " " + city.toUpperCase(Locale.ROOT));
-                String widget = icon + "  " + sign + temp + "°C" + (city.isEmpty() ? " · " + desc : " · " + city + " · " + desc);
+                badge = sign + temp + "°C " + icon + (city.isEmpty() ? "" : " " + city.toUpperCase(Locale.ROOT));
+                widget = icon + "  " + sign + temp + "°C" + (city.isEmpty() ? " · " + desc : " · " + city + " · " + desc);
                 prefs.edit()
-                        .putString("badge", badge)
-                        .putString("widget", widget)
-                        .putLong("ts", System.currentTimeMillis())
+                        .putString("badge_" + locale, badge)
+                        .putString("widget_" + locale, widget)
+                        .putLong("ts_" + locale, System.currentTimeMillis())
                         .apply();
-                MAIN.post(() -> callback.onWeather(badge, widget));
-            } catch (Throwable ignored) {
+            } catch (Exception ignored) {
             } finally {
-                inFlight = false;
+                List<Callback> listeners;
+                synchronized (WAITING) {
+                    listeners = WAITING.remove(locale);
+                }
+                if (badge != null && widget != null) {
+                    final String resultBadge = badge, resultWidget = widget;
+                    MAIN.post(() -> {
+                        for (Callback listener : listeners) listener.onWeather(resultBadge, resultWidget);
+                    });
+                }
             }
         }, "weather-geo").start();
     }
@@ -82,7 +104,7 @@ final class WeatherWidget {
                     Location loc = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
                     if (loc == null) loc = lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER);
                     if (loc != null) {
-                        String city = geocodeCity(ctx, loc.getLatitude(), loc.getLongitude());
+                        String city = geocodeCity(ctx, loc.getLatitude(), loc.getLongitude(), ru);
                         return new Geo(String.valueOf(loc.getLatitude()), String.valueOf(loc.getLongitude()), city);
                     }
                 }
@@ -95,34 +117,16 @@ final class WeatherWidget {
                 String city = ipwho.optString("city", "");
                 String lat = String.valueOf(ipwho.getDouble("latitude"));
                 String lon = String.valueOf(ipwho.getDouble("longitude"));
-                if ("Отрадная".equalsIgnoreCase(city) || "Otradnaya".equalsIgnoreCase(city)) {
-                    city = ru ? "Лабинск" : "Labinsk";
-                    lat = "44.6350";
-                    lon = "40.7286";
-                }
                 return new Geo(lat, lon, city);
             }
-        } catch (Throwable ignored) {}
-        try {
-            JSONObject ipapi = getJson("http://ip-api.com/json/?lang=" + lang + "&fields=status,city,lat,lon");
-            if (ipapi != null && "success".equals(ipapi.optString("status"))) {
-                String city = ipapi.optString("city", "");
-                String lat = String.valueOf(ipapi.getDouble("lat"));
-                String lon = String.valueOf(ipapi.getDouble("lon"));
-                if ("Отрадная".equalsIgnoreCase(city) || "Otradnaya".equalsIgnoreCase(city)) {
-                    city = ru ? "Лабинск" : "Labinsk";
-                    lat = "44.6350";
-                    lon = "40.7286";
-                }
-                return new Geo(lat, lon, city);
-            }
-        } catch (Throwable ignored) {}
-        return new Geo(ctx.getString(R.string.latitude), ctx.getString(R.string.longitude), "");
+        } catch (Exception ignored) {}
+        // Never show weather from an unrelated default city when location is unavailable.
+        return null;
     }
 
-    private static String geocodeCity(Context ctx, double lat, double lon) {
+    private static String geocodeCity(Context ctx, double lat, double lon, boolean ru) {
         try {
-            List<Address> list = new Geocoder(ctx, new Locale("ru")).getFromLocation(lat, lon, 1);
+            List<Address> list = new Geocoder(ctx, ru ? new Locale("ru") : Locale.ENGLISH).getFromLocation(lat, lon, 1);
             if (list != null && !list.isEmpty()) {
                 String locality = list.get(0).getLocality();
                 if (locality != null) return locality;
@@ -149,24 +153,6 @@ final class WeatherWidget {
         } finally {
             if (conn != null) conn.disconnect();
         }
-    }
-
-    private static String weatherIcon(int code) {
-        if (code == 0) return "☀";
-        if (code <= 3) return "☁";
-        if ((code >= 71 && code <= 77) || code >= 85) return "❄";
-        if (code >= 95) return "⚡";
-        return "🌧";
-    }
-
-    private static String weatherDesc(int code, boolean ru) {
-        if (code == 0) return ru ? "Ясно" : "Clear";
-        if (code <= 2) return ru ? "Малооблачно" : "Partly cloudy";
-        if (code == 3) return ru ? "Пасмурно" : "Cloudy";
-        if (code == 45 || code == 48) return ru ? "Туман" : "Fog";
-        if ((code >= 71 && code <= 77) || code >= 85) return ru ? "Снег" : "Snow";
-        if (code >= 95) return ru ? "Гроза" : "Thunderstorm";
-        return ru ? "Дождь" : "Rain";
     }
 
     private static final class Geo {

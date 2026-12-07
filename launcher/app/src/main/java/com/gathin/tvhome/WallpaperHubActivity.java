@@ -73,6 +73,10 @@ public final class WallpaperHubActivity extends Activity {
     private TextView previewMeta;
     private LiveVideoLayer previewVideo;
     private String activePreviewId = "";
+    private OnlineWallpaperCatalog.Item selectedPreview;
+    private static final int IMPORT_MEDIA_REQUEST = 701;
+    private int catalogGeneration;
+    private boolean updateDownloading;
 
     private View packsManagerPage;
     private TextView packsTitle;
@@ -166,12 +170,14 @@ public final class WallpaperHubActivity extends Activity {
 
         targetHome.setOnClickListener(v -> {
             editingHome = true;
+            refreshSelectedPreview();
             updateTopControls();
             refreshPacksView();
             renderList();
         });
         targetSleep.setOnClickListener(v -> {
             editingHome = false;
+            refreshSelectedPreview();
             updateTopControls();
             refreshPacksView();
             renderList();
@@ -240,7 +246,14 @@ public final class WallpaperHubActivity extends Activity {
     }
 
     private void reloadCatalog() {
+        final int generation = ++catalogGeneration;
+        if (!WallpaperPacks.isNsfwEnabled(this)) {
+            allItems.removeIf(item -> item.source.contains("18+"));
+            onlineSearchItems.removeIf(item -> item.source.contains("18+"));
+            renderList();
+        }
         OnlineWallpaperCatalog.fetchCatalogAsync(this, WallpaperPacks.isNsfwEnabled(this), items -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed() || generation != catalogGeneration) return;
             allItems = items;
             renderList();
         }));
@@ -261,9 +274,19 @@ public final class WallpaperHubActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (!showingSettingsTab && selectedPreview != null) {
+            activePreviewId = "";
+            showPreview(selectedPreview);
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         if (previewVideo != null) previewVideo.stop();
+        searchHandler.removeCallbacksAndMessages(null);
         previewLoader.shutdownNow();
     }
 
@@ -277,6 +300,7 @@ public final class WallpaperHubActivity extends Activity {
     }
 
     private void markWallpaperChanged() {
+        WallpaperPacks.markChanged(this);
         if (!layoutChanged) {
             setResult(RESULT_OK, new Intent().putExtra("wallpaper_only", true));
         }
@@ -284,17 +308,24 @@ public final class WallpaperHubActivity extends Activity {
 
     private void markLayoutChanged() {
         layoutChanged = true;
+        SharedPreferences settings = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
+        settings.edit().putLong(Config.SETTINGS_REVISION_KEY,
+                settings.getLong(Config.SETTINGS_REVISION_KEY, 0L) + 1).apply();
         setResult(RESULT_OK, new Intent().putExtra("wallpaper_only", false));
     }
 
     private void switchTab(boolean settingsTab) {
         showingSettingsTab = settingsTab;
         if (settingsTab) {
-            showingPacksManager = false;
+            if (showingPacksManager) {
+                togglePacksManager(false);
+                tabSettings.requestFocus();
+            }
             if (previewVideo != null) previewVideo.pause();
             previewCard.setVisibility(View.INVISIBLE);
-        } else if (!allItems.isEmpty()) {
-            previewCard.setVisibility(View.VISIBLE);
+        } else if (selectedPreview != null) {
+            activePreviewId = "";
+            showPreview(selectedPreview);
         }
         scenesPage.setVisibility(settingsTab ? View.GONE : View.VISIBLE);
         settingsPage.setVisibility(settingsTab ? View.VISIBLE : View.GONE);
@@ -397,10 +428,13 @@ public final class WallpaperHubActivity extends Activity {
             if (i < FILTERS.length - 1) lp.setMarginEnd(Math.round(5 * dp));
             chip.setLayoutParams(lp);
             stylePill(chip, active, false);
-            chip.setOnFocusChangeListener((v, hasFocus) -> stylePill(chip, active, hasFocus));
+            chip.setOnFocusChangeListener((v, hasFocus) -> stylePill(chip, key.equals(activeFilter), hasFocus));
             chip.setOnClickListener(v -> {
                 activeFilter = key;
-                buildFilters();
+                for (int j = 0; j < filterRow.getChildCount(); j++) {
+                    TextView filter = (TextView) filterRow.getChildAt(j);
+                    stylePill(filter, filters[j][0].equals(activeFilter), filter.hasFocus());
+                }
                 renderList();
             });
             filterRow.addView(chip);
@@ -408,7 +442,7 @@ public final class WallpaperHubActivity extends Activity {
     }
 
     private void refreshPacksView() {
-        packsTitle.setText(editingHome ? "Наборы для Дома" : "Наборы для Сна");
+        packsTitle.setText(editingHome ? tr("Наборы для Дома", "Home packs") : tr("Наборы для Сна", "Sleep packs"));
         packsList.removeAllViews();
         float dp = getResources().getDisplayMetrics().density;
         String activeId = currentPackId();
@@ -439,6 +473,7 @@ public final class WallpaperHubActivity extends Activity {
                 if (editingHome) WallpaperPacks.setHomePackId(this, info.id);
                 else WallpaperPacks.setSleepPackId(this, info.id);
                 markWallpaperChanged();
+                refreshSelectedPreview();
                 togglePacksManager(false);
                 renderList();
             });
@@ -446,7 +481,7 @@ public final class WallpaperHubActivity extends Activity {
 
             if (!builtIn) {
                 TextView delBtn = new TextView(this);
-                delBtn.setText("Удалить");
+                delBtn.setText(tr("Удалить", "Delete"));
                 delBtn.setTextSize(12f);
                 delBtn.setTextColor(0xFFFF7B72);
                 delBtn.setGravity(Gravity.CENTER);
@@ -460,11 +495,26 @@ public final class WallpaperHubActivity extends Activity {
                 styleCardBg(delBtn, false, false);
                 delBtn.setOnFocusChangeListener((v, f) -> styleCardBg(delBtn, false, f));
                 delBtn.setOnClickListener(v -> {
-                    WallpaperPacks.deleteCustomPack(this, info.id);
-                    markWallpaperChanged();
-                    updateTopControls();
-                    refreshPacksView();
-                    renderList();
+                    if (downloadPct.keySet().stream().anyMatch(key -> key.startsWith(info.id + "|"))) {
+                        Toast.makeText(this, tr("Дождитесь завершения загрузок", "Wait for downloads to finish"), Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    android.app.AlertDialog confirmDelete = new android.app.AlertDialog.Builder(this)
+                            .setTitle(tr("Удалить набор?", "Delete pack?"))
+                            .setMessage(info.title + " · " + count + " " + tr("файлов", "files"))
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(tr("Удалить", "Delete"), (dialog, which) -> {
+                                WallpaperPacks.deleteCustomPack(this, info.id);
+                                markWallpaperChanged();
+                                updateTopControls();
+                                refreshPacksView();
+                                renderList();
+                                btnClosePacks.requestFocus();
+                            }).create();
+                    // A TV remote commonly repeats OK; default focus must never be destructive.
+                    confirmDelete.setOnShowListener(dialog ->
+                            confirmDelete.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).requestFocus());
+                    confirmDelete.show();
                 });
                 row.addView(delBtn);
             }
@@ -473,6 +523,8 @@ public final class WallpaperHubActivity extends Activity {
     }
 
     private void renderList() {
+        View focus = getCurrentFocus();
+        Object focusedId = focus != null && focus.getParent() == catalogList ? focus.getTag() : null;
         catalogList.removeAllViews();
         badgeViews.clear();
         List<OnlineWallpaperCatalog.Item> visible = new ArrayList<>(OnlineWallpaperCatalog.filter(allItems, activeFilter, searchQuery));
@@ -485,12 +537,30 @@ public final class WallpaperHubActivity extends Activity {
                 if (!dup) visible.add(it);
             }
         }
+        if (selectedPreview != null && visible.stream().noneMatch(it -> it.id.equals(activePreviewId))) {
+            activePreviewId = "";
+            selectedPreview = null;
+            previewVideo.stop();
+            previewCard.setVisibility(View.INVISIBLE);
+        }
         float dp = getResources().getDisplayMetrics().density;
+        if (OnlineWallpaperCatalog.CAT_CUSTOM.equals(activeFilter)) {
+            TextView importButton = new TextView(this);
+            importButton.setText(tr("+ Импортировать файл", "+ Import media file"));
+            importButton.setTextSize(14f);
+            importButton.setTextColor(Color.WHITE);
+            importButton.setPadding(Math.round(14 * dp), Math.round(12 * dp), Math.round(14 * dp), Math.round(12 * dp));
+            importButton.setFocusable(true);
+            styleCardBg(importButton, false, false);
+            importButton.setOnFocusChangeListener((v, focused) -> styleCardBg(v, false, focused));
+            importButton.setOnClickListener(v -> openMediaPicker());
+            catalogList.addView(importButton);
+        }
         if (visible.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText(OnlineWallpaperCatalog.CAT_CUSTOM.equals(activeFilter)
-                    ? "Положите свои .mp4 или .jpg в Download, Movies или .../files/custom/"
-                    : "Ничего не найдено");
+                    ? tr("Поместите файлы в .../files/custom/", "Copy media into .../files/custom/")
+                    : tr("Ничего не найдено", "No scenes found"));
             empty.setTextColor(0x8CFFFFFF);
             empty.setTextSize(14f);
             empty.setPadding(Math.round(4 * dp), Math.round(24 * dp), Math.round(4 * dp), Math.round(24 * dp));
@@ -499,12 +569,78 @@ public final class WallpaperHubActivity extends Activity {
         }
         String packId = currentPackId();
         for (OnlineWallpaperCatalog.Item item : visible) {
-            catalogList.addView(makeSceneRow(item, packId, dp));
+            LinearLayout row = makeSceneRow(item, packId, dp);
+            catalogList.addView(row);
+            if (item.id.equals(focusedId)) row.requestFocus();
         }
+    }
+
+    private void openMediaPicker() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+        try {
+            startActivityForResult(intent, IMPORT_MEDIA_REQUEST);
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(this, tr("Нет файлового менеджера. Используйте папку custom.", "No file picker. Use the custom folder."), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != IMPORT_MEDIA_REQUEST || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        final android.net.Uri uri = data.getData();
+        new Thread(() -> {
+            File tmp = null;
+            boolean ok = false;
+            try {
+                String name = "";
+                try (android.database.Cursor cursor = getContentResolver().query(uri,
+                        new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst()) name = cursor.getString(0);
+                }
+                if (name == null) name = "";
+                name = name.replace('/', '_').replace('\\', '_').trim();
+                File type = new File(name);
+                if (!WallpaperPacks.isImageFile(type) && !WallpaperPacks.isVideoFile(type)) {
+                    throw new java.io.IOException("Unsupported media");
+                }
+                File dir = WallpaperPacks.customMediaDir(this);
+                File dst = new File(dir, name);
+                if (dst.exists()) dst = new File(dir, java.util.UUID.randomUUID() + "_" + name);
+                tmp = File.createTempFile("import-", ".part", dir);
+                long length = 0;
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+                    if (in == null) throw new java.io.IOException("Cannot read media");
+                    byte[] bytes = new byte[32768];
+                    int n;
+                    while ((n = in.read(bytes)) != -1) {
+                        length += n;
+                        if (length > 250L * 1024 * 1024) throw new java.io.IOException("Media too large");
+                        out.write(bytes, 0, n);
+                    }
+                }
+                ok = length > 0 && tmp.renameTo(dst);
+            } catch (Exception ignored) {
+            } finally {
+                if (tmp != null) tmp.delete();
+            }
+            boolean imported = ok;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                Toast.makeText(this, imported ? tr("Файл импортирован", "File imported")
+                        : tr("Не удалось импортировать файл (до 250 МБ)", "Import failed (250 MB limit)"), Toast.LENGTH_LONG).show();
+                if (imported) reloadCatalog();
+            });
+        }, "wallpaper-import").start();
     }
 
     private LinearLayout makeSceneRow(OnlineWallpaperCatalog.Item item, String packId, float dp) {
         LinearLayout row = new LinearLayout(this);
+        row.setTag(item.id);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setFocusable(true);
@@ -557,7 +693,7 @@ public final class WallpaperHubActivity extends Activity {
         TextView badge = new TextView(this);
         badge.setTextSize(12f);
         badge.setPadding(Math.round(10 * dp), Math.round(5 * dp), Math.round(10 * dp), Math.round(5 * dp));
-        badgeViews.put(item.id, badge);
+        badgeViews.put(packId + "|" + item.id, badge);
         updateBadge(item, packId);
         row.addView(badge);
 
@@ -566,10 +702,10 @@ public final class WallpaperHubActivity extends Activity {
     }
 
     private void updateBadge(OnlineWallpaperCatalog.Item item, String packId) {
-        TextView badge = badgeViews.get(item.id);
+        TextView badge = badgeViews.get(packId + "|" + item.id);
         if (badge == null) return;
         boolean inPack = WallpaperPacks.packContains(this, packId, item.fileName);
-        Integer pct = downloadPct.get(item.id);
+        Integer pct = downloadPct.get(packId + "|" + item.id);
         GradientDrawable bbg = new GradientDrawable();
         bbg.setCornerRadius(999f);
         if (pct != null) {
@@ -588,12 +724,20 @@ public final class WallpaperHubActivity extends Activity {
         badge.setBackground(bbg);
     }
 
+    private void refreshSelectedPreview() {
+        if (selectedPreview != null) {
+            activePreviewId = "";
+            showPreview(selectedPreview);
+        }
+    }
+
     private void showPreview(OnlineWallpaperCatalog.Item item) {
         if (showingSettingsTab || item == null || item.id.equals(activePreviewId)) return;
         activePreviewId = item.id;
+        selectedPreview = item;
         previewCard.setVisibility(View.VISIBLE);
         previewTitle.setText(item.title);
-        previewMeta.setText((item.isVideo ? "Живое видео · " : "Фото · ") + item.source);
+        previewMeta.setText((item.isVideo ? tr("Живое видео · ", "Live video · ") : tr("Фото · ", "Photo · ")) + item.source);
 
         // If already downloaded locally as video, play live preview immediately
         File local = item.localFile != null ? item.localFile : new File(WallpaperPacks.packDir(this, currentPackId()), item.fileName);
@@ -615,6 +759,7 @@ public final class WallpaperHubActivity extends Activity {
         String pUrl = item.previewUrl;
         if (pUrl == null || pUrl.isEmpty()) {
             previewImage.setImageDrawable(null);
+            previewMeta.setText(tr("Предпросмотр после загрузки · ", "Preview after download · ") + item.source);
             return;
         }
         Bitmap cached = previewCache.get(pUrl);
@@ -655,7 +800,9 @@ public final class WallpaperHubActivity extends Activity {
     }
 
     private void toggleItemInPack(OnlineWallpaperCatalog.Item item, String packId) {
-        if (downloadPct.containsKey(item.id)) return;
+        final String downloadKey = packId + "|" + item.id;
+        final boolean homeTarget = editingHome;
+        if (downloadPct.containsKey(downloadKey)) return;
         if (WallpaperPacks.packContains(this, packId, item.fileName)) {
             WallpaperPacks.removeFromPack(this, packId, item.fileName);
             markWallpaperChanged();
@@ -663,13 +810,13 @@ public final class WallpaperHubActivity extends Activity {
             updateBadge(item, packId);
             return;
         }
-        downloadPct.put(item.id, 0);
+        downloadPct.put(downloadKey, 0);
         updateBadge(item, packId);
         OnlineWallpaperCatalog.downloadToPackAsync(this, item, packId, new OnlineWallpaperCatalog.DownloadProgress() {
             @Override
             public void onProgress(int percent) {
                 runOnUiThread(() -> {
-                    downloadPct.put(item.id, percent);
+                    downloadPct.put(downloadKey, percent);
                     updateBadge(item, packId);
                 });
             }
@@ -677,23 +824,30 @@ public final class WallpaperHubActivity extends Activity {
             @Override
             public void onDone(boolean ok, File file) {
                 runOnUiThread(() -> {
-                    downloadPct.remove(item.id);
+                    downloadPct.remove(downloadKey);
                     if (ok) {
-                        getSharedPreferences("wallpaper_rotation", MODE_PRIVATE).edit()
-                                .putString(editingHome ? "image" : "sleep_image", item.fileName)
-                                .putLong("changed", System.currentTimeMillis())
-                                .apply();
-                        markWallpaperChanged();
+                        String activePack = homeTarget ? WallpaperPacks.getHomePackId(WallpaperHubActivity.this) : WallpaperPacks.getSleepPackId(WallpaperHubActivity.this);
+                        if (packId.equals(activePack)) {
+                            getSharedPreferences("wallpaper_rotation", MODE_PRIVATE).edit()
+                                    .putString(homeTarget ? "image" : "sleep_image", item.fileName)
+                                    .putLong("changed", System.currentTimeMillis())
+                                    .apply();
+                        }
+                        WallpaperPacks.markChanged(WallpaperHubActivity.this);
+                    }
+                    if (isFinishing() || isDestroyed()) return;
+                    if (ok) {
+                        if (!layoutChanged) setResult(RESULT_OK, new Intent().putExtra("wallpaper_only", true));
                         updateTopControls();
-                        if (item.id.equals(activePreviewId) && item.isVideo) {
+                        if (packId.equals(currentPackId()) && item.id.equals(activePreviewId) && item.isVideo) {
                             activePreviewId = "";
                             showPreview(item);
                         }
                         Toast.makeText(WallpaperHubActivity.this,
-                                (editingHome ? "Добавлено для Дома: " : "Добавлено для Сна: ") + item.title,
+                                (homeTarget ? tr("Добавлено для Дома: ", "Added to Home: ") : tr("Добавлено для Сна: ", "Added to Sleep: ")) + item.title,
                                 Toast.LENGTH_SHORT).show();
                     } else {
-                        Toast.makeText(WallpaperHubActivity.this, "Ошибка загрузки: " + item.title, Toast.LENGTH_SHORT).show();
+                        Toast.makeText(WallpaperHubActivity.this, tr("Ошибка загрузки: ", "Download failed: ") + item.title, Toast.LENGTH_SHORT).show();
                     }
                     updateBadge(item, packId);
                 });
@@ -832,16 +986,29 @@ public final class WallpaperHubActivity extends Activity {
     }
 
     private void showUpdateDialog(AppUpdater.ReleaseInfo info, TextView statusView) {
+        if (updateDownloading || isFinishing() || isDestroyed()) return;
         String notes = info.notes.isEmpty() ? tr("Улучшения и исправления ошибок.", "Improvements and bug fixes.") : info.notes;
         new android.app.AlertDialog.Builder(this)
                 .setTitle(tr("Доступно обновление v", "Update available v") + info.version)
                 .setMessage(notes)
                 .setPositiveButton(tr("Скачать и установить", "Download & Install"), (d, w) -> {
+                    if (!getPackageManager().canRequestPackageInstalls()) {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    android.net.Uri.parse("package:" + getPackageName())));
+                            statusView.setText(tr("Разрешите установку и повторите", "Allow installs and retry"));
+                        } catch (Exception e) {
+                            statusView.setText(tr("Установка недоступна", "Install unavailable"));
+                        }
+                        return;
+                    }
+                    updateDownloading = true;
                     statusView.setText("0%");
                     AppUpdater.downloadAndInstall(this, info, new AppUpdater.DownloadCallback() {
                         @Override public void onProgress(int percent) { statusView.setText(percent + "%"); }
                         @Override public void onDone(boolean ok) {
-                            statusView.setText(ok ? tr("Установка...", "Installing...") : tr("Ошибка", "Failed"));
+                            updateDownloading = false;
+                            statusView.setText(ok ? tr("Подтвердите установку", "Confirm installation") : tr("Обновление не установлено", "Update failed"));
                         }
                     });
                 })

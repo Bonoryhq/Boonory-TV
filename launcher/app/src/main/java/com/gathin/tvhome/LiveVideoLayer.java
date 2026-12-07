@@ -25,6 +25,8 @@ final class LiveVideoLayer implements TextureView.SurfaceTextureListener {
     private int videoW;
     private int videoH;
     private float volume = 0f;
+    private boolean wantedPlaying;
+    private boolean prepared;
 
     LiveVideoLayer(Context context, FrameLayout root, int index) {
         textureView = new TextureView(context);
@@ -39,9 +41,10 @@ final class LiveVideoLayer implements TextureView.SurfaceTextureListener {
             stop();
             return;
         }
+        wantedPlaying = true;
         if (file.equals(pendingFile) && player != null) {
             try {
-                if (!player.isPlaying()) player.start();
+                if (prepared && !player.isPlaying()) player.start();
                 textureView.setVisibility(View.VISIBLE);
                 return;
             } catch (IllegalStateException ignored) {}
@@ -60,7 +63,8 @@ final class LiveVideoLayer implements TextureView.SurfaceTextureListener {
     }
 
     void pause() {
-        if (player != null) {
+        wantedPlaying = false;
+        if (player != null && prepared) {
             try {
                 if (player.isPlaying()) player.pause();
             } catch (IllegalStateException ignored) {}
@@ -68,6 +72,7 @@ final class LiveVideoLayer implements TextureView.SurfaceTextureListener {
     }
 
     void stop() {
+        wantedPlaying = false;
         pendingFile = null;
         releasePlayer();
         textureView.setVisibility(View.GONE);
@@ -78,27 +83,30 @@ final class LiveVideoLayer implements TextureView.SurfaceTextureListener {
         if (pendingFile == null || surface == null) return;
         try {
             MediaPlayer mp = new MediaPlayer();
+            player = mp;
             mp.setDataSource(pendingFile.getAbsolutePath());
             mp.setSurface(surface);
             mp.setLooping(true);
             mp.setVolume(volume, volume);
             mp.setOnVideoSizeChangedListener((p, w, h) -> {
+                if (p != player) return;
                 videoW = w;
                 videoH = h;
                 applyCenterCrop();
             });
             mp.setOnPreparedListener(p -> {
+                if (p != player) return;
+                prepared = true;
                 videoW = p.getVideoWidth();
                 videoH = p.getVideoHeight();
                 applyCenterCrop();
-                p.start();
+                if (wantedPlaying) p.start();
             });
             mp.setOnErrorListener((p, what, extra) -> {
-                stop();
+                if (p == player) stop();
                 return true;
             });
             mp.prepareAsync();
-            player = mp;
         } catch (Throwable ignored) {
             stop();
         }
@@ -119,6 +127,7 @@ final class LiveVideoLayer implements TextureView.SurfaceTextureListener {
     }
 
     private void releasePlayer() {
+        prepared = false;
         if (player != null) {
             try { player.stop(); } catch (Throwable ignored) {}
             try { player.release(); } catch (Throwable ignored) {}
@@ -129,7 +138,7 @@ final class LiveVideoLayer implements TextureView.SurfaceTextureListener {
     @Override
     public void onSurfaceTextureAvailable(SurfaceTexture st, int width, int height) {
         surface = new Surface(st);
-        if (pendingFile != null) startMediaPlayer();
+        if (pendingFile != null && wantedPlaying) startMediaPlayer();
     }
 
     @Override

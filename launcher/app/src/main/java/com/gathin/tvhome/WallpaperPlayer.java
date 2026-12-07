@@ -54,6 +54,7 @@ final class WallpaperPlayer {
     private boolean active;
     private boolean closed;
     private boolean loading;
+    private int collectionGeneration;
     private String displayed = "";
     /** wallpaper_captions: the shown picture's name from wallpapers/captions.txt; null when off or there are none. */
     private final TextView caption;
@@ -159,11 +160,25 @@ final class WallpaperPlayer {
         order = WallpaperPacks.getRotationOrder(context, config.wallpaperOrder);
         if (videoLayer != null) videoLayer.setVolume(WallpaperPacks.getHomeVolume(context));
         List<File> nextFiles = WallpaperPacks.getFilesForHome(context, config);
+        boolean changedCollection = !files.equals(nextFiles);
+        if (changedCollection) {
+            collectionGeneration++;
+            loading = false;
+        }
         files.clear();
         files.addAll(nextFiles);
-        if (files.isEmpty()) return;
+        if (files.isEmpty()) {
+            currentVideoFile = null;
+            if (videoLayer != null) videoLayer.stop();
+            motion.stop(image);
+            image.setImageDrawable(null);
+            current = null;
+            displayed = "";
+            root.setBackgroundColor(backgroundColor);
+            return;
+        }
         String wanted = preferences.getString("image", "");
-        if (!wanted.equals(displayed) || WallpaperRotation.find(files, displayed) == null) {
+        if (changedCollection || !wanted.equals(displayed) || WallpaperRotation.find(files, displayed) == null) {
             showFirst();
         }
     }
@@ -239,9 +254,14 @@ final class WallpaperPlayer {
             return;
         }
         loading = true;
+        int generation = collectionGeneration;
         decoder.execute(() -> {
             Bitmap bitmap = decode(next);
             root.post(() -> {
+                if (generation != collectionGeneration) {
+                    if (bitmap != null) bitmap.recycle();
+                    return;
+                }
                 loading = false;
                 if (closed || !active) {
                     if (bitmap != null) bitmap.recycle();

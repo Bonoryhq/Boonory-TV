@@ -49,7 +49,6 @@ final class SeedAssets {
             packsPrefs.edit()
                     .putString("home_pack", seedPackId)
                     .putStringSet("custom_packs", custom)
-                    .putBoolean("nsfw_enabled", true)
                     .apply();
         }
     }

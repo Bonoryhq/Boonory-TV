@@ -36,3 +36,40 @@ jobs:
           path: |
             launcher/app/build/outputs/apk/debug/app-debug.apk
             launcher/app/build/outputs/apk/release/app-release.apk
+      - name: Build isolated physical-TV QA APK
+        run: |
+          mkdir -p "$RUNNER_TEMP/boonory-qa"
+          git archive HEAD launcher | tar -x -C "$RUNNER_TEMP/boonory-qa"
+          cd "$RUNNER_TEMP/boonory-qa/launcher"
+          # This copy must never register as HOME, intercept inputs/market links,
+          # repair system accessibility settings, or install production updates.
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          p = "app/src/main/AndroidManifest.xml"
+          android = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", android)
+          ET.register_namespace("tools", "http://schemas.android.com/tools")
+          a = "{" + android + "}"
+          t = ET.parse(p)
+          root = t.getroot()
+          for permission in list(root.findall("uses-permission")):
+              if permission.get(a+"name") in ("android.permission.WRITE_SECURE_SETTINGS", "android.permission.REQUEST_INSTALL_PACKAGES"):
+                  root.remove(permission)
+          app = root.find("application")
+          app.set(a+"label", "Boonory TV QA")
+          for activity in app.findall("activity"):
+              for f in list(activity.findall("intent-filter")):
+                  activity.remove(f)
+          for component in list(app):
+              if component.tag in ("service", "receiver"):
+                  component.set(a+"enabled", "false")
+          t.write(p, encoding="utf-8", xml_declaration=True)
+          PY
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug -PlauncherApplicationId=com.gathin.tvhome.qa
+          mkdir -p "$GITHUB_WORKSPACE/qa-artifacts"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/qa-artifacts/boonory-tv-qa.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boonory-tv-qa
+          path: qa-artifacts/boonory-tv-qa.apk
