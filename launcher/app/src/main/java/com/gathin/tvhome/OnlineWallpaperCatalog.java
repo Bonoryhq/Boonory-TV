@@ -314,9 +314,10 @@ final class OnlineWallpaperCatalog {
         }
         new Thread(() -> {
             File dst = new File(WallpaperPacks.packDir(ctx, packId), item.fileName);
-            File tmp = new File(dst.getParentFile(), item.fileName + ".part");
+            File tmp = null;
             HttpURLConnection conn = null;
             try {
+                tmp = File.createTempFile("scene-", ".part", dst.getParentFile());
                 conn = (HttpURLConnection) new URL(item.url).openConnection();
                 conn.setConnectTimeout(10000);
                 conn.setReadTimeout(20000);
@@ -343,13 +344,13 @@ final class OnlineWallpaperCatalog {
                         }
                     }
                 }
-                if (dst.exists()) dst.delete();
+                if (downloaded == 0 || (total >= 0 && downloaded != total)) throw new java.io.IOException("Incomplete media");
                 boolean ok = tmp.renameTo(dst) && dst.length() > 0;
                 cb.onDone(ok, dst);
             } catch (Throwable e) {
-                tmp.delete();
                 cb.onDone(false, dst);
             } finally {
+                if (tmp != null) tmp.delete();
                 if (conn != null) conn.disconnect();
             }
         }, "wallpaper-download").start();

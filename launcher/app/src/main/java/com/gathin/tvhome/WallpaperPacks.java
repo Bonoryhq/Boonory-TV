@@ -88,6 +88,15 @@ final class WallpaperPacks {
         return dir;
     }
 
+    static long revision(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("wallpaper_revision", 0L);
+    }
+
+    static synchronized void markChanged(Context ctx) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putLong("wallpaper_revision", revision(ctx) + 1).apply();
+    }
+
     static String getHomePackId(Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_HOME_PACK, DEFAULT_PACK_ID);
     }

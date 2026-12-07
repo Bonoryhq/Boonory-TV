@@ -34,13 +34,5 @@
   "clock_wallpaper_dim": 25,
   "power_on_home_always": true,
   "launcher_settings_button": true,
-  "tile_menu": true,
-  "app_keys": [
-    "KEYCODE_PROG_RED:ru.twicker.lampa",
-    "KEYCODE_PROG_GREEN:org.smarttube.beta",
-    "KEYCODE_PROG_YELLOW:com.lazycatsoftware.lmd",
-    "hold:KEYCODE_PROG_YELLOW:io.github.sumyabazar1.weather",
-    "KEYCODE_PROG_BLUE:inputs",
-    "hold:KEYCODE_PROG_BLUE:io.github.luyzfernando08.sleeptimer/.QuickActivity"
-  ]
+  "tile_menu": true
 }
