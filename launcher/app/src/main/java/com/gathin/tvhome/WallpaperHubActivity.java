@@ -499,7 +499,7 @@ public final class WallpaperHubActivity extends Activity {
                         Toast.makeText(this, tr("Дождитесь завершения загрузок", "Wait for downloads to finish"), Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    new android.app.AlertDialog.Builder(this)
+                    android.app.AlertDialog confirmDelete = new android.app.AlertDialog.Builder(this)
                             .setTitle(tr("Удалить набор?", "Delete pack?"))
                             .setMessage(info.title + " · " + count + " " + tr("файлов", "files"))
                             .setNegativeButton(android.R.string.cancel, null)
@@ -510,7 +510,11 @@ public final class WallpaperHubActivity extends Activity {
                                 refreshPacksView();
                                 renderList();
                                 btnClosePacks.requestFocus();
-                            }).show();
+                            }).create();
+                    // A TV remote commonly repeats OK; default focus must never be destructive.
+                    confirmDelete.setOnShowListener(dialog ->
+                            confirmDelete.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).requestFocus());
+                    confirmDelete.show();
                 });
                 row.addView(delBtn);
             }
