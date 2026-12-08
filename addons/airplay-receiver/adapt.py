@@ -14,6 +14,17 @@ def edit(path, old, new):
         raise SystemExit(f"Unexpected upstream source: {path}: {old[:80]}")
     p.write_text(s.replace(old, new, 1))
 
+# Resolve Kotlin's Compose plugin via its actual Maven artifact rather than the
+# marker that the hosted runner failed to resolve. Keep upstream versions unchanged.
+edit("settings.gradle.kts", "pluginManagement {\n", '''pluginManagement {
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == "org.jetbrains.kotlin.plugin.compose") {
+                useModule("org.jetbrains.kotlin:compose-compiler-gradle-plugin:${requested.version}")
+            }
+        }
+    }
+''')
 pkg = "app/src/main/kotlin/io/github/jqssun/airplay/"
 edit("app/build.gradle.kts", 'applicationId = "io.github.jqssun.airplay"', 'applicationId = "com.boonory.airplay.receiver"')
 manifest = "app/src/main/AndroidManifest.xml"

@@ -20,5 +20,7 @@ for lang, hint, close in [
     p.write_text(f'<resources><string name="boonory_airplay_hint">{hint}</string><string name="boonory_airplay_close">{close}</string></resources>\n')
 PY
 cd "$upstream"
+# Keep this newer Gradle distribution independent of the launcher Gradle init scripts/cache.
+export GRADLE_USER_HOME="${RUNNER_TEMP:-$HOME}/boonory-airplay-gradle"
 chmod +x gradlew
-./gradlew --no-daemon "${2:-assembleDebug}"
+./gradlew --no-daemon --stacktrace "${2:-assembleDebug}"
