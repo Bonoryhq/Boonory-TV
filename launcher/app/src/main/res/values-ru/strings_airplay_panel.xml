@@ -3,4 +3,8 @@
     <string name="airplay_panel_setup">Установить компонент AirPlay</string>
     <string name="airplay_panel_missing">Встроенный приёмник недоступен. Установите компонент AirPlay из соответствующего релиза Boonory TV.</string>
     <string name="airplay_panel_legacy">Открыть прежний приёмник</string>
+    <string name="airplay_panel_downloading">Загрузка AirPlay…</string>
+    <string name="airplay_panel_progress">Загрузка AirPlay: %1$d%%</string>
+    <string name="airplay_panel_confirm_install">Подтвердите установку в системном окне.</string>
+    <string name="airplay_panel_install_error">Не удалось установить подписанный компонент. Проверьте релиз и разрешение установки.</string>
 </resources>

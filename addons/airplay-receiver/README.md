@@ -10,4 +10,4 @@ Build from a fresh recursive checkout at the exact pinned commit using JDK 21, A
 bash addons/airplay-receiver/build.sh /path/to/clean/upstream assembleDebug
 ```
 
-Distribution must include corresponding GPL source (upstream checkout with submodules, adaptation and build scripts). Do not publish an unsigned or mismatched companion. The release asset is installed once; normal launcher APK updates remain separate.
+Distribution must include corresponding GPL source (upstream checkout with submodules, adaptation and build scripts). Do not publish an unsigned or mismatched companion. The first opening offers a direct, version-matched download of the companion and checks the package and launcher signing certificate before invoking the Android installer. The user must confirm once; normal launcher APK updates remain separate.

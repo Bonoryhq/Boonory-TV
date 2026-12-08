@@ -127,9 +127,9 @@ final class AppUpdater {
                     for (int i = 0; i < assets.length(); i++) {
                         JSONObject a = assets.getJSONObject(i);
                         String name = a.optString("name", "");
-                        if (name.endsWith(".apk")) {
+                        if ("app-release.apk".equals(name)) {
                             apkUrl = a.optString("browser_download_url", "");
-                            if (name.contains("release")) break;
+                            break;
                         }
                     }
                 }
@@ -155,6 +155,23 @@ final class AppUpdater {
     }
 
     static void downloadAndInstall(Activity activity, ReleaseInfo info, DownloadCallback cb) {
+        downloadAndInstall(activity, info, activity.getPackageName(), "boonory-update", cb);
+    }
+
+    /** Fetch the companion from the same versioned release; validate its package and our signing key. */
+    static void downloadAirPlay(Activity activity, DownloadCallback cb) {
+        String version = currentVersion(activity);
+        if (!version.matches("[0-9]+(?:\\.[0-9]+){1,2}")) {
+            MAIN.post(() -> cb.onDone(false));
+            return;
+        }
+        ReleaseInfo info = new ReleaseInfo(version, "",
+                "https://github.com/Bonoryhq/Boonory-TV/releases/download/v" + version + "/boonory-airplay.apk");
+        downloadAndInstall(activity, info, AirPlayPanelActivity.RECEIVER, "boonory-airplay", cb);
+    }
+
+    private static void downloadAndInstall(Activity activity, ReleaseInfo info, String expectedPackage,
+                                           String fileName, DownloadCallback cb) {
         if (!DOWNLOADING.compareAndSet(false, true)) {
             MAIN.post(() -> cb.onDone(false));
             return;
@@ -162,8 +179,8 @@ final class AppUpdater {
         new Thread(() -> {
             File dir = new File(activity.getFilesDir(), "updates");
             dir.mkdirs();
-            File dst = new File(dir, "boonory-update.apk");
-            File tmp = new File(dir, "boonory-update.part.apk");
+            File dst = new File(dir, fileName + ".apk");
+            File tmp = new File(dir, fileName + ".part.apk");
             HttpURLConnection conn = null;
             try {
                 URL source = new URL(info.apkUrl);
@@ -202,7 +219,7 @@ final class AppUpdater {
                     }
                 }
                 if (read == 0 || (total >= 0 && read != total)) throw new java.io.IOException("Incomplete APK");
-                if (!isCompatibleApk(activity, tmp)) throw new java.io.IOException("Incompatible APK");
+                if (!isCompatibleApk(activity, tmp, expectedPackage)) throw new java.io.IOException("Incompatible APK");
                 if (dst.exists() && !dst.delete()) throw new java.io.IOException("Cannot replace APK");
                 if (!tmp.renameTo(dst) || dst.length() == 0) {
                     MAIN.post(() -> cb.onDone(false));
@@ -223,15 +240,22 @@ final class AppUpdater {
     }
 
     @SuppressWarnings("deprecation")
-    private static boolean isCompatibleApk(Context context, File apk) throws PackageManager.NameNotFoundException {
+    private static boolean isCompatibleApk(Context context, File apk, String expectedPackage) throws PackageManager.NameNotFoundException {
         PackageManager pm = context.getPackageManager();
-        PackageInfo installed = pm.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNATURES);
+        PackageInfo signer = pm.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNATURES);
         PackageInfo candidate = pm.getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNATURES);
-        if (candidate == null || !context.getPackageName().equals(candidate.packageName)) return false;
-        long installedCode = android.os.Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
+        if (candidate == null || !expectedPackage.equals(candidate.packageName)
+                || candidate.signatures == null || signer.signatures == null
+                || !Arrays.equals(candidate.signatures, signer.signatures)) return false;
         long candidateCode = android.os.Build.VERSION.SDK_INT >= 28 ? candidate.getLongVersionCode() : candidate.versionCode;
-        return candidateCode > installedCode && candidate.signatures != null && installed.signatures != null
-                && Arrays.equals(candidate.signatures, installed.signatures);
+        try {
+            PackageInfo installed = pm.getPackageInfo(expectedPackage, PackageManager.GET_SIGNATURES);
+            long installedCode = android.os.Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
+            return candidateCode > installedCode && Arrays.equals(candidate.signatures, installed.signatures);
+        } catch (PackageManager.NameNotFoundException absent) {
+            // Only a new, explicitly requested companion install is allowed.
+            return AirPlayPanelActivity.RECEIVER.equals(expectedPackage) && candidateCode > 0;
+        }
     }
 
     private static boolean installApk(Activity activity, File apk) {

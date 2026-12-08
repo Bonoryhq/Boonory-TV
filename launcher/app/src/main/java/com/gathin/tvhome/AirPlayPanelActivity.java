@@ -5,7 +5,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ActivityNotFoundException;
-import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -18,21 +17,30 @@ public final class AirPlayPanelActivity extends Activity {
     private static final String ACTIVITY = "io.github.jqssun.airplay.MainActivity";
 
     static void open(Activity host) {
+        if (!tryOpen(host)) host.startActivity(new Intent(host, AirPlayPanelActivity.class));
+    }
+
+    private static boolean tryOpen(Activity host) {
         try {
             if (host.getPackageManager().checkSignatures(host.getPackageName(), RECEIVER)
                     != android.content.pm.PackageManager.SIGNATURE_MATCH) {
-                host.startActivity(new Intent(host, AirPlayPanelActivity.class));
-                return;
+                return false;
             }
             host.startActivity(new Intent().setComponent(new ComponentName(RECEIVER, ACTIVITY)));
             host.overridePendingTransition(0, 0);
+            return true;
         } catch (ActivityNotFoundException | SecurityException unavailable) {
-            host.startActivity(new Intent(host, AirPlayPanelActivity.class));
+            return false;
         }
     }
 
     @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(LauncherLocale.wrap(base));
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (tryOpen(this)) finish();
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -54,13 +62,16 @@ public final class AirPlayPanelActivity extends Activity {
         hint.setPadding(16, 8, 16, 16);
         rows.addView(hint);
         View setup = addRow(rows, R.string.airplay_panel_setup, () -> {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://github.com/Bonoryhq/Boonory-TV/releases")));
-                finish();
-            } catch (ActivityNotFoundException | SecurityException e) {
-                Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
-            }
+            if (tryOpen(this)) { finish(); return; }
+            hint.setText(R.string.airplay_panel_downloading);
+            AppUpdater.downloadAirPlay(this, new AppUpdater.DownloadCallback() {
+                @Override public void onProgress(int percent) {
+                    if (!isFinishing()) hint.setText(getString(R.string.airplay_panel_progress, percent));
+                }
+                @Override public void onDone(boolean ok) {
+                    if (!isFinishing()) hint.setText(ok ? R.string.airplay_panel_confirm_install : R.string.airplay_panel_install_error);
+                }
+            });
         });
         // The old receiver remains available during the transition; never launch it implicitly.
         try {
