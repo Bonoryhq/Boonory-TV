@@ -171,6 +171,12 @@
             android:textSize="14sp" />
 
         <TextView
+            android:id="@+id/screenMirroringChoice"
+            style="@style/SettingsRow"
+            android:layout_marginTop="18dp"
+            android:text="@string/screen_mirroring" />
+
+        <TextView
             android:id="@+id/tvSettingsChoice"
             style="@style/SettingsRow"
             android:layout_marginTop="18dp"

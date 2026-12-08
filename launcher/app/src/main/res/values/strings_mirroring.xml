@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_mirroring">Screen mirroring</string>
+    <string name="mirror_intro">Connect your sending device to the same local network as this TV. Start sharing on your phone or computer; no Boonory relay is required.</string>
+    <string name="mirror_google_cast">Google Cast · Android / computer</string>
+    <string name="mirror_receiver_enabled">Receiver installed and enabled (discovery not verified)</string>
+    <string name="mirror_receiver_disabled">Receiver installed but disabled</string>
+    <string name="mirror_receiver_missing">Receiver not found on this TV</string>
+    <string name="mirror_cast_steps">Android (including Samsung): open Google Home, select this TV, then Cast my screen. Computer: Chrome menu → Cast → Sources → Cast screen. End sharing on the sender.</string>
+    <string name="mirror_receiver_settings">Receiver app settings</string>
+    <string name="mirror_airplay">AirPlay · iPhone / iPad</string>
+    <string name="mirror_airplay_steps">Requires the separate open-source AirPlay Server receiver. Open it and follow its setup. On iPhone or iPad, use Control Center → Screen Mirroring. Stop mirroring on the sender.</string>
+    <string name="mirror_airplay_project">Open official AirPlay Server download page</string>
+    <string name="mirror_airplay_open">Open AirPlay Server</string>
+    <string name="mirror_limits">Google Cast is a system feature, not a receiver built into Boonory. Samsung Smart View / Windows wireless display (Miracast) require a compatible TV receiver. This page does not enable Miracast or bypass protected content.</string>
+    <string name="mirror_close">Back</string>
+</resources>
