@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Manages named wallpaper packs (photos + MP4/MOV live videos) separately for Home and Sleep screens.
+ * Manages one shared active wallpaper pack for Home and the clock screensaver.
  */
 final class WallpaperPacks {
 
@@ -28,12 +28,12 @@ final class WallpaperPacks {
     static final String SLEEP_PACK_ID = "sleep_default";
     private static final String PREFS = "wallpaper_packs";
     private static final String KEY_HOME_PACK = "home_pack";
-    private static final String KEY_SLEEP_PACK = "sleep_pack";
+    private static final String KEY_ACTIVE_PACK = "active_pack_v2";
     private static final String KEY_CUSTOM_PACKS = "custom_packs";
     private static final String KEY_ROTATION_MIN = "rotation_minutes";
     private static final String KEY_ROTATION_ORDER = "rotation_order";
     private static final String KEY_HOME_VOL = "home_volume";
-    private static final String KEY_SLEEP_VOL = "sleep_volume";
+    private static final String KEY_VOLUME = "volume_v2";
     private static final String KEY_NSFW = "nsfw_enabled";
 
     static final class PackInfo {
@@ -97,20 +97,28 @@ final class WallpaperPacks {
                 .putLong("wallpaper_revision", revision(ctx) + 1).apply();
     }
 
-    static String getHomePackId(Context ctx) {
-        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_HOME_PACK, DEFAULT_PACK_ID);
+    // Migration only changes preferences. Legacy pack directories and keys remain intact for rollback.
+    private static synchronized SharedPreferences sharedSettings(Context ctx) {
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (!prefs.contains(KEY_ACTIVE_PACK) || !prefs.contains(KEY_VOLUME)) {
+            SharedPreferences.Editor edit = prefs.edit();
+            if (!prefs.contains(KEY_ACTIVE_PACK)) {
+                edit.putString(KEY_ACTIVE_PACK, WallpaperMigration.activePack(null, prefs.getString(KEY_HOME_PACK, null)));
+            }
+            if (!prefs.contains(KEY_VOLUME)) {
+                edit.putInt(KEY_VOLUME, WallpaperMigration.volume(null, prefs.contains(KEY_HOME_VOL) ? prefs.getInt(KEY_HOME_VOL, 0) : null));
+            }
+            edit.commit();
+        }
+        return prefs;
     }
 
-    static String getSleepPackId(Context ctx) {
-        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_SLEEP_PACK, SLEEP_PACK_ID);
+    static String getActivePackId(Context ctx) {
+        return sharedSettings(ctx).getString(KEY_ACTIVE_PACK, DEFAULT_PACK_ID);
     }
 
-    static void setHomePackId(Context ctx, String packId) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_HOME_PACK, packId).apply();
-    }
-
-    static void setSleepPackId(Context ctx, String packId) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_SLEEP_PACK, packId).apply();
+    static void setActivePackId(Context ctx, String packId) {
+        sharedSettings(ctx).edit().putString(KEY_ACTIVE_PACK, packId).apply();
     }
 
     static int getRotationMinutes(Context ctx, int fallback) {
@@ -129,20 +137,12 @@ final class WallpaperPacks {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_ROTATION_ORDER, order).apply();
     }
 
-    static int getHomeVolume(Context ctx) {
-        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_HOME_VOL, 0);
+    static int getVolume(Context ctx) {
+        return sharedSettings(ctx).getInt(KEY_VOLUME, 0);
     }
 
-    static void setHomeVolume(Context ctx, int pct) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_HOME_VOL, pct).apply();
-    }
-
-    static int getSleepVolume(Context ctx) {
-        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_SLEEP_VOL, 0);
-    }
-
-    static void setSleepVolume(Context ctx, int pct) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_SLEEP_VOL, pct).apply();
+    static void setVolume(Context ctx, int pct) {
+        sharedSettings(ctx).edit().putInt(KEY_VOLUME, WallpaperMigration.volume(pct, null)).apply();
     }
 
     static boolean isNsfwEnabled(Context ctx) {
@@ -156,8 +156,12 @@ final class WallpaperPacks {
     static List<PackInfo> listPacks(Context ctx) {
         boolean ru = "ru".equalsIgnoreCase(Locale.getDefault().getLanguage());
         Map<String, PackInfo> map = new LinkedHashMap<>();
-        map.put(DEFAULT_PACK_ID, new PackInfo(DEFAULT_PACK_ID, ru ? "Главный набор (по умолчанию)" : "Home Pack (default)", defaultWallpapersDir(ctx)));
-        map.put(SLEEP_PACK_ID, new PackInfo(SLEEP_PACK_ID, ru ? "Ночной / Сон (отдельный)" : "Night / Sleep", packDir(ctx, SLEEP_PACK_ID)));
+        map.put(DEFAULT_PACK_ID, new PackInfo(DEFAULT_PACK_ID, ru ? "Основной набор" : "Default pack", defaultWallpapersDir(ctx)));
+        // The former Sleep pack is an ordinary selectable collection, not a second destination.
+        File legacy = packDir(ctx, SLEEP_PACK_ID);
+        if (!listPackFiles(ctx, SLEEP_PACK_ID).isEmpty() || SLEEP_PACK_ID.equals(getActivePackId(ctx))) {
+            map.put(SLEEP_PACK_ID, new PackInfo(SLEEP_PACK_ID, ru ? "Сохранённый ночной набор" : "Saved night pack", legacy));
+        }
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         Set<String> custom = prefs.getStringSet(KEY_CUSTOM_PACKS, Collections.emptySet());
         List<String> sorted = new ArrayList<>(custom);
@@ -205,8 +209,7 @@ final class WallpaperPacks {
             if (!entry.startsWith(packId + "|")) next.add(entry);
         }
         SharedPreferences.Editor ed = prefs.edit().putStringSet(KEY_CUSTOM_PACKS, next);
-        if (packId.equals(getHomePackId(ctx))) ed.putString(KEY_HOME_PACK, DEFAULT_PACK_ID);
-        if (packId.equals(getSleepPackId(ctx))) ed.putString(KEY_SLEEP_PACK, SLEEP_PACK_ID);
+        if (packId.equals(getActivePackId(ctx))) ed.putString(KEY_ACTIVE_PACK, DEFAULT_PACK_ID);
         ed.apply();
         File dir = packDir(ctx, packId);
         File[] files = dir.listFiles();
@@ -228,19 +231,11 @@ final class WallpaperPacks {
         return out;
     }
 
-    static List<File> getFilesForHome(Context ctx, Config cfg) {
-        String packId = getHomePackId(ctx);
+    static List<File> getActiveFiles(Context ctx, Config cfg) {
+        String packId = getActivePackId(ctx);
         List<File> files = listPackFiles(ctx, packId);
         if (!files.isEmpty()) return files;
         return cfg != null ? cfg.wallpapers : Collections.emptyList();
-    }
-
-    static List<File> getFilesForSleep(Context ctx, Config cfg) {
-        String packId = getSleepPackId(ctx);
-        List<File> files = listPackFiles(ctx, packId);
-        if (!files.isEmpty()) return files;
-        // Fallback to home pack if sleep pack has no files yet
-        return getFilesForHome(ctx, cfg);
     }
 
     static boolean packContains(Context ctx, String packId, String fileName) {

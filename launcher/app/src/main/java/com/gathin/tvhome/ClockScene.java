@@ -68,7 +68,8 @@ final class ClockScene {
     /** clock_wallpaper with a collection: the pictures, how long each lasts, and how the next one is picked. */
     private List<File> rotation;
     private long rotationMs;
-    private long shownMs;
+    private SharedPreferences rotationPreferences;
+    private long shownAt;
     private String order;
     private Map<String, Set<String>> moods;
     private String latitude, longitude;
@@ -149,26 +150,25 @@ final class ClockScene {
         if (!cfg.clockWallpaper) return;
         // What Home plays, and Config puts the single wallpaper in it when a theme has no collection.
         // Reading cfg.wallpaper first held the screensaver on wallpaper.jpg while Home rotated.
-        List<File> sleepFiles = WallpaperPacks.getFilesForSleep(ctx, cfg);
-        if (sleepFiles.isEmpty()) {
+        List<File> activeFiles = WallpaperPacks.getActiveFiles(ctx, cfg);
+        if (activeFiles.isEmpty()) {
             wallpaperFile = null;
         } else {
             // Start on the picture Home is showing. WallpaperPlayer records it under the same
             // preferences and the screensaver runs in the same process, so this is just a read.
-            rotation = new ArrayList<>(sleepFiles);
-            SharedPreferences sp = ctx.getSharedPreferences("wallpaper_rotation", Context.MODE_PRIVATE);
-            String shown = sp.getString("sleep_image", "");
-            File current = WallpaperRotation.find(rotation, shown);
-            if (current == null) {
-                current = WallpaperRotation.find(rotation, sp.getString("image", ""));
-            }
+            rotation = new ArrayList<>(activeFiles);
+            rotationPreferences = ctx.getSharedPreferences("wallpaper_rotation", Context.MODE_PRIVATE);
+            File current = WallpaperRotation.find(rotation, rotationPreferences.getString("image", ""));
             wallpaperFile = current != null ? current : rotation.get(0);
+            shownAt = current != null ? rotationPreferences.getLong("changed", System.currentTimeMillis())
+                    : System.currentTimeMillis();
+            if (current == null) rememberWallpaper();
             // Home only rotates while it is visible, so the screensaver carries the rotation on
             // itself; without this it holds one picture for as long as it is up.
             int rotMin = WallpaperPacks.getRotationMinutes(ctx, cfg.wallpaperRotationMinutes);
             rotationMs = rotMin > 0 ? rotMin * 60_000L : 0L;
             order = WallpaperPacks.getRotationOrder(ctx, cfg.wallpaperOrder);
-            if (videoLayer != null) videoLayer.setVolume(WallpaperPacks.getSleepVolume(ctx));
+            if (videoLayer != null) videoLayer.setVolume(WallpaperPacks.getVolume(ctx));
             moods = cfg.wallpaperMoods;
             latitude = moods.isEmpty() ? "" : ctx.getString(R.string.latitude);
             longitude = moods.isEmpty() ? "" : ctx.getString(R.string.longitude);
@@ -243,16 +243,25 @@ final class ClockScene {
     /** Step to the next picture once its turn is up; the tick already runs every minute. */
     private void advanceWallpaper() {
         if (rotation == null || rotationMs <= 0 || rotation.size() < 2) return;
-        shownMs += MOVE_MS;
-        if (shownMs < rotationMs) return;
-        shownMs = 0;
+        if (!WallpaperRotation.due(shownAt, System.currentTimeMillis(), rotationMs)) return;
         // The same pick as Home's, so a shuffled collection stays shuffled and wallpaper_moods still
         // decides what may show at this hour.
         File next = WallpaperRotation.pick(playable(), wallpaperFile.getName(), order, random);
-        if (next.equals(wallpaperFile)) return;   // a mood group of one
+        if (next == null) return;
+        shownAt = System.currentTimeMillis();
+        boolean same = next.equals(wallpaperFile);
         wallpaperFile = next;
+        rememberWallpaper();
+        if (same) return;
         wallpaperShown = false;
         loadWallpaper();
+    }
+
+    private void rememberWallpaper() {
+        if (rotationPreferences != null && wallpaperFile != null) {
+            rotationPreferences.edit().putString("image", wallpaperFile.getName())
+                    .putLong("changed", shownAt).apply();
+        }
     }
 
     /** WallpaperPlayer's filter: the pictures wallpaper_moods allows at this hour, or all of them. */
