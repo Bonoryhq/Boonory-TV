@@ -131,81 +131,102 @@ final class OnlineWallpaperCatalog {
                 merged.put(item.id, item);
             }
 
-            // 2. Fetch official Apple TV Aerials live 1080p videos
-            try {
-                HttpURLConnection conn = (HttpURLConnection) new URL("https://sylvan.apple.com/Aerials/2x/entries.json").openConnection();
-                conn.setConnectTimeout(6000);
-                conn.setReadTimeout(6000);
-                if (conn.getResponseCode() == 200) {
-                    BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-                    StringBuilder sb = new StringBuilder();
-                    String line;
-                    while ((line = br.readLine()) != null) sb.append(line);
-                    br.close();
-                    JSONObject root = new JSONObject(sb.toString());
-                    JSONArray assets = root.optJSONArray("assets");
-                    if (assets != null) {
-                        for (int i = 0; i < assets.length(); i++) {
-                            JSONObject a = assets.getJSONObject(i);
-                            String url = a.optString("url-1080-SDR", "");
-                            if (url.isEmpty()) continue;
-                            String label = a.optString("accessibilityLabel", "Apple Aerial");
-                            String id = a.optString("id", "aerial_" + i);
-                            String cat = guessCategory(label);
-                            String ext = url.endsWith(".mp4") ? ".mp4" : ".mov";
-                            String safeName = "aerial_" + label.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "_") + "_" + i + ext;
-                            merged.put("aerial_" + id, new Item(
-                                    "aerial_" + id,
-                                    translateAerialLabel(label),
-                                    cat,
-                                    "Apple Aerial · 1080p",
-                                    true,
-                                    url,
-                                    null,
-                                    safeName));
-                        }
-                    }
-                }
-                conn.disconnect();
-            } catch (Throwable ignored) {}
+            // 2. Fetch full Apple tvOS, Fire TV & Aerial Community live video feeds
+            fetchAerialFeed("https://raw.githubusercontent.com/theothernt/AerialViews/master/app/src/main/res/raw/tvos26.json", "Apple TV · 1080p", merged);
+            fetchAerialFeed("https://raw.githubusercontent.com/theothernt/AerialViews/master/app/src/main/res/raw/fireos8.json", "Fire TV · 1080p", merged);
+            fetchAerialFeed("https://raw.githubusercontent.com/theothernt/AerialViews/master/app/src/main/res/raw/comm1.json", "Aerial Community", merged);
+            fetchAerialFeed("https://raw.githubusercontent.com/theothernt/AerialViews/master/app/src/main/res/raw/comm2.json", "Aerial Community", merged);
 
-            // 2. Fetch full live anime/abstract repository tree from GitHub
-            try {
-                HttpURLConnection gh = (HttpURLConnection) new URL("https://api.github.com/repos/adiambassador/wallpapers/git/trees/main?recursive=1").openConnection();
-                gh.setConnectTimeout(6000);
-                gh.setReadTimeout(6000);
-                gh.setRequestProperty("Accept", "application/vnd.github+json");
-                if (gh.getResponseCode() == 200) {
-                    BufferedReader br = new BufferedReader(new InputStreamReader(gh.getInputStream()));
-                    StringBuilder sb = new StringBuilder();
-                    String line;
-                    while ((line = br.readLine()) != null) sb.append(line);
-                    br.close();
-                    JSONArray tree = new JSONObject(sb.toString()).optJSONArray("tree");
-                    if (tree != null) {
-                        for (int i = 0; i < tree.length(); i++) {
-                            JSONObject node = tree.getJSONObject(i);
-                            String path = node.optString("path", "");
-                            if (path.startsWith(".") || (!path.endsWith(".mp4") && !path.endsWith(".webm"))) continue;
-                            if (!include18Plus && path.startsWith("goddess_of_victory/")) continue;
-                            String cat = path.startsWith("abstract/") ? CAT_NATURE : CAT_ANIME;
-                            String rawUrl = "https://raw.githubusercontent.com/adiambassador/wallpapers/main/" + path;
-                            String cleanName = prettifyRepoTitle(path);
-                            String safeFile = "gh_" + path.replace("/", "_");
-                            merged.put("gh_" + path, new Item(
-                                    "gh_" + path, cleanName, cat,
-                                    path.startsWith("abstract/") ? "Abstract Live"
-                                            : (path.startsWith("goddess_of_victory/") ? "Anime Live · 18+" : "Anime Live · GitHub"),
-                                    true, rawUrl, null, safeFile));
-                        }
-                    }
-                }
-                gh.disconnect();
-            } catch (Throwable ignored) {}
+            // 3. Fetch full live anime/abstract repository tree from GitHub
+            fetchGithubTree("adiambassador/wallpapers", "", include18Plus, merged);
+            fetchGithubTree("usman-369/wallpapers", "animated/", include18Plus, merged);
 
             List<Item> result = new ArrayList<>(merged.values());
             listener.onLoaded(result);
         }, "online-catalog").start();
+    }
+
+    private static void fetchAerialFeed(String jsonUrl, String sourceLabel, Map<String, Item> out) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(jsonUrl).openConnection();
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(8000);
+            if (conn.getResponseCode() != 200) return;
+            BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            br.close();
+            JSONObject root = new JSONObject(sb.toString());
+            JSONArray assets = root.optJSONArray("assets");
+            if (assets == null) return;
+            for (int i = 0; i < assets.length(); i++) {
+                JSONObject a = assets.getJSONObject(i);
+                String url = a.optString("url-1080-H264", "");
+                if (url.isEmpty()) url = a.optString("url-1080-SDR", "");
+                if (url.isEmpty()) continue;
+                String title = a.optString("title", "").trim();
+                String label = title.isEmpty() ? a.optString("accessibilityLabel", "Live Scene") : title;
+                if (label.isEmpty()) label = "Live Scene #" + (i + 1);
+                String scene = a.optString("scene", "");
+                String cat = sceneToCategory(scene + " " + label);
+                String preview = a.optString("previewImage-900x580", "");
+                String id = a.optString("id", sourceLabel + "_" + i);
+                String ext = url.endsWith(".mp4") ? ".mp4" : ".mov";
+                String safeName = "vid_" + label.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "_") + "_" + Math.abs(id.hashCode() % 10000) + ext;
+                out.put("feed_" + id, new Item("feed_" + id, label, cat, sourceLabel, true, url, preview, null, safeName));
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static void fetchGithubTree(String repo, String prefix, boolean include18Plus, Map<String, Item> out) {
+        HttpURLConnection gh = null;
+        try {
+            gh = (HttpURLConnection) new URL("https://api.github.com/repos/" + repo + "/git/trees/main?recursive=1").openConnection();
+            gh.setConnectTimeout(6000);
+            gh.setReadTimeout(7000);
+            gh.setRequestProperty("Accept", "application/vnd.github+json");
+            if (gh.getResponseCode() != 200) return;
+            BufferedReader br = new BufferedReader(new InputStreamReader(gh.getInputStream()));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            br.close();
+            JSONArray tree = new JSONObject(sb.toString()).optJSONArray("tree");
+            if (tree == null) return;
+            for (int i = 0; i < tree.length(); i++) {
+                JSONObject node = tree.getJSONObject(i);
+                String path = node.optString("path", "");
+                if (!prefix.isEmpty() && !path.startsWith(prefix)) continue;
+                if (path.startsWith(".") || (!path.endsWith(".mp4") && !path.endsWith(".webm"))) continue;
+                if (!include18Plus && path.startsWith("goddess_of_victory/")) continue;
+                String lower = path.toLowerCase(Locale.ROOT);
+                String cat = (lower.contains("abstract") || lower.contains("scenery")) ? CAT_NATURE
+                        : (lower.contains("cars") ? CAT_CITY : CAT_ANIME);
+                String rawUrl = "https://raw.githubusercontent.com/" + repo + "/main/" + path.replace(" ", "%20");
+                String cleanName = prettifyRepoTitle(path);
+                String safeFile = "gh_" + repo.replace("/", "_") + "_" + path.replace("/", "_");
+                String src = lower.contains("goddess_of_victory/") ? "Anime Live · 18+"
+                        : (lower.contains("cars/") ? "Cars Live · 1080p"
+                        : (lower.contains("abstract/") ? "Abstract Live" : "Anime Live · GitHub"));
+                out.put("gh_" + repo + "_" + path, new Item("gh_" + repo + "_" + path, cleanName, cat, src, true, rawUrl, null, safeFile));
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (gh != null) gh.disconnect();
+        }
+    }
+
+    private static String sceneToCategory(String s) {
+        String l = s.toLowerCase(Locale.ROOT);
+        if (l.contains("city") || l.contains("london") || l.contains("dubai") || l.contains("york") || l.contains("tokyo") || l.contains("miami") || l.contains("hong kong")) return CAT_CITY;
+        if (l.contains("sea") || l.contains("ocean") || l.contains("water") || l.contains("lake") || l.contains("beach")) return CAT_WATER;
+        if (l.contains("space") || l.contains("earth") || l.contains("moon") || l.contains("aurora")) return CAT_SPACE;
+        return CAT_NATURE;
     }
 
     static void searchOnlineAsync(Context ctx, String query, boolean include18Plus, CatalogListener listener) {
