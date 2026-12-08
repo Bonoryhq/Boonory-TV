@@ -109,7 +109,7 @@ final class ClockScene {
         handler.removeCallbacks(tick);
         handler.postDelayed(tick, MOVE_MS);
         clockRefresh.start();
-        if (wallpaperFile != null && !wallpaperShown) loadWallpaper();
+        if (wallpaperFile != null && (!wallpaperShown || WallpaperPacks.isVideoFile(wallpaperFile))) loadWallpaper();
         if (wallpaperFile != null && !WallpaperPacks.isVideoFile(wallpaperFile)) motion.start(ambient);
         if (weather != null) {
             WeatherWidget.fetchAsync(content.getContext(), (badge, widget) -> {

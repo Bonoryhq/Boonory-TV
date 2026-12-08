@@ -118,7 +118,11 @@ final class WallpaperPacks {
     }
 
     static void setActivePackId(Context ctx, String packId) {
-        sharedSettings(ctx).edit().putString(KEY_ACTIVE_PACK, packId).apply();
+        SharedPreferences prefs = sharedSettings(ctx);
+        if (packId.equals(prefs.getString(KEY_ACTIVE_PACK, DEFAULT_PACK_ID))) return;
+        prefs.edit().putString(KEY_ACTIVE_PACK, packId).apply();
+        ctx.getSharedPreferences("wallpaper_rotation", Context.MODE_PRIVATE).edit()
+                .remove("image").remove("changed").remove("collection").apply();
     }
 
     static int getRotationMinutes(Context ctx, int fallback) {
@@ -209,7 +213,7 @@ final class WallpaperPacks {
             if (!entry.startsWith(packId + "|")) next.add(entry);
         }
         SharedPreferences.Editor ed = prefs.edit().putStringSet(KEY_CUSTOM_PACKS, next);
-        if (packId.equals(getActivePackId(ctx))) ed.putString(KEY_ACTIVE_PACK, DEFAULT_PACK_ID);
+        if (packId.equals(getActivePackId(ctx))) setActivePackId(ctx, DEFAULT_PACK_ID);
         ed.apply();
         File dir = packDir(ctx, packId);
         File[] files = dir.listFiles();

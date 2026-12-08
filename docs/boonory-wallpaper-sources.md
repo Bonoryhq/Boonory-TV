@@ -12,6 +12,8 @@ Audit: 2026-12-08. The app downloads selected assets directly to the TV; no Bono
 | usman-369/wallpapers | GitHub tree, animated/ | Same caveat |
 | Wallhaven / Konachan | Inactive code paths, not live-video providers | Not counted as working video sources |
 
+Live endpoint check: all six catalog endpoints returned HTTP 200. Feed asset counts: tvos26 139, fireos8 112, comm1 20, comm2 18. GitHub API trees were not truncated: 138 video paths in adiambassador/wallpapers and 66 under animated/ in usman-369/wallpapers, before age/content filtering. Counts are not guarantees of individual file playability or licensing.
+
 Existing IDs and filenames remain unchanged, including aliases needed to address previously downloaded files.
 
 ## Added direct sources

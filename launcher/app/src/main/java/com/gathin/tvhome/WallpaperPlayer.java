@@ -86,8 +86,11 @@ final class WallpaperPlayer {
         // picture instead of resuming a filename that belonged to the previous one.
         String collection = collectionKey(files);
         if (!collection.equals(preferences.getString("collection", ""))) {
-            preferences.edit().putString("collection", collection)
-                    .remove("image").remove("changed").apply();
+            SharedPreferences.Editor edit = preferences.edit().putString("collection", collection);
+            if (WallpaperRotation.find(files, preferences.getString("image", "")) == null) {
+                edit.remove("image").remove("changed");
+            }
+            edit.apply();
         }
         DisplayMetrics metrics = context.getResources().getDisplayMetrics();
         width = metrics.widthPixels;
@@ -167,6 +170,7 @@ final class WallpaperPlayer {
         }
         files.clear();
         files.addAll(nextFiles);
+        if (changedCollection) preferences.edit().putString("collection", collectionKey(files)).apply();
         if (files.isEmpty()) {
             currentVideoFile = null;
             if (videoLayer != null) videoLayer.stop();

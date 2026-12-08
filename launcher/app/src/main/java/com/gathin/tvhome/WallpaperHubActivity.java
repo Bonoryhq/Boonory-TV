@@ -471,17 +471,19 @@ public final class WallpaperHubActivity extends Activity {
         final List<OnlineWallpaperCatalog.Item> snapshot = new ArrayList<>(allItems);
         final File dir = WallpaperPacks.packDir(this, currentPackId());
         audioLoader.execute(() -> {
+            Map<OnlineWallpaperCatalog.Item, WallpaperAudio> results = new HashMap<>();
             for (OnlineWallpaperCatalog.Item item : snapshot) {
                 if (Thread.currentThread().isInterrupted()) return;
                 if (!item.isVideo) continue;
                 File local = item.localFile != null ? item.localFile : new File(dir, item.fileName);
-                if (local.isFile()) {
-                    WallpaperAudio status = WallpaperAudioProbe.inspect(local);
-                    if (status != WallpaperAudio.UNKNOWN) item.audio = status;
-                }
+                WallpaperAudio status = local.isFile() ? WallpaperAudioProbe.inspect(local) : item.verifiedAudio;
+                results.put(item, status);
             }
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || generation != audioGeneration) return;
+                for (Map.Entry<OnlineWallpaperCatalog.Item, WallpaperAudio> result : results.entrySet()) {
+                    result.getKey().audio = result.getValue();
+                }
                 renderList();
                 refreshSelectedPreview();
             });
@@ -833,6 +835,7 @@ public final class WallpaperHubActivity extends Activity {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(spec).openConnection();
+            conn.setRequestProperty("User-Agent", "BoonoryTV/1.0 (https://github.com/Bonoryhq/Boonory-TV)");
             conn.setConnectTimeout(5000);
             conn.setReadTimeout(6000);
             if (conn.getResponseCode() != 200) return null;
@@ -853,6 +856,7 @@ public final class WallpaperHubActivity extends Activity {
         if (downloadPct.containsKey(downloadKey)) return;
         if (WallpaperPacks.packContains(this, packId, item.fileName)) {
             WallpaperPacks.removeFromPack(this, packId, item.fileName);
+            inspectLocalAudio();
             markWallpaperChanged();
             updateTopControls();
             updateBadge(item, packId);

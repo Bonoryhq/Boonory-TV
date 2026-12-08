@@ -44,7 +44,8 @@ final class OnlineWallpaperCatalog {
         final String previewUrl;
         final File localFile;
         final String fileName;
-        volatile WallpaperAudio audio = WallpaperAudio.UNKNOWN;
+        WallpaperAudio audio = WallpaperAudio.UNKNOWN;
+        WallpaperAudio verifiedAudio = WallpaperAudio.UNKNOWN;
         String credit = "";
 
         Item(String id, String title, String category, String source, boolean isVideo, String url, File localFile, String fileName) {
@@ -85,6 +86,7 @@ final class OnlineWallpaperCatalog {
                                       String url, String preview, String fileName, WallpaperAudio audio, String credit) {
         Item item = new Item(id, title, category, source, true, url, preview, null, fileName);
         item.audio = audio;
+        item.verifiedAudio = audio;
         item.credit = credit;
         return item;
     }
