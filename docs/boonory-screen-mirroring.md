@@ -1,24 +1,21 @@
-# Boonory TV: screen mirroring
+# Boonory TV: Smart View and Apple Screen Mirroring
 
-Open Settings → Screen mirroring (also in the launcher settings tab and quick settings).
-The panel uses real receiver apps, not a simulated Cast target or an unauthenticated LAN server.
+Settings → Screen mirroring (also in quick settings). Both routes are direct phone-to-TV, no Boonory relay.
 
-| Sender | Receiver | Connection |
+| Sender | TV receiver | Sender flow |
 |---|---|---|
-| Android, including Samsung | Firmware Google Cast (`com.google.android.apps.mediashell`) | Google Home → choose TV → Cast my screen |
-| Windows/Linux computer | Firmware Google Cast | Chrome → Cast → Sources → Cast screen |
-| iPhone/iPad | Optional AirPlay Server (`io.github.jqssun.airplay`), installed separately | Open receiver, follow its setup; Control Center → Screen Mirroring |
-| Samsung Smart View / Windows Win+K | Miracast receiver | Device-dependent; this integration does not implement a Miracast sink |
+| Samsung Galaxy (Smart View) | System Google Cast, `com.google.android.apps.mediashell` | Smart View → ⋮ → Settings → Labs → Chromecast support; enable, return and select TV |
+| Apple iPhone / iPad | Independent AirPlay Server, `io.github.jqssun.airplay` | Control Center → Screen Mirroring → TV name → PIN |
+| Other Android / desktop | System Google Cast | Google Home / Chrome (optional) |
+| Native Miracast / Win+K / DeX | Not implemented | No claim of support |
 
-Both devices must be on the same local network. Guest network/client isolation may hide the TV.
-The launcher checks whether the known receiver package is installed and enabled, not whether discovery or playback succeeds.
-The Cast receiver is supplied by the device firmware. Google's [Android screen casting help](https://support.google.com/chromecast/answer/6050397) and [Chrome casting help](https://support.google.com/chrome/answer/3228332) describe the sender flow. On the TV, Receiver app settings opens Android's application details page. No packages are silently enabled, installed, or removed.
+Samsung [officially documents Smart View with Google Cast via Labs](https://www.samsung.com/us/mobile/connected-experience/). The Labs setting is phone-side and its availability varies by One UI build. No Google Home is required for this path. If Labs is unavailable, the launcher cannot turn Google Cast into a native Miracast sink. The installed Philips Android 11 firmware exposes Wi-Fi Direct but does not have a discovered native sink; `CONFIGURE_WIFI_DISPLAY` is signature-only. A normal app cannot advertise itself as a true WFD sink using that permission. The [MIT receiver candidate](https://github.com/p3perLTU/wireless-display-receiver) relies on existing firmware discovery, and the optional ADB/5GHz mode is out of scope. Do not root, change Wi-Fi or weaken permissions to fake support.
 
-The [AirPlay Server project](https://github.com/jqssun/android-airplay-server) is GPL-3.0 and independently distributed through [F-Droid](https://f-droid.org/packages/io.github.jqssun.airplay/). Boonory does not bundle it. Install and configure it separately, using the receiver's own security options. The launcher can open it or its distribution page; if the TV lacks a browser use the page on another device. No screen data is captured, recorded or relayed by Boonory. Protected content, audio, resolution and latency depend on the receiver and sender.
+Apple: the [AirPlay Server](https://github.com/jqssun/android-airplay-server) is GPL-3.0, installed independently from the TV store or [F-Droid](https://f-droid.org/packages/io.github.jqssun.airplay/). It supports Android TV (including ARMv7), screen and audio mirroring. The receiver is launched explicitly from Boonory; enable PIN, start the receiver, connect from the iPhone's native Screen Mirroring menu and stop it when done. No bundled GPL code or binary, new launcher permission, boot listener, network proxy or screen recording. DRM-protected content may not mirror. Both devices must be on the same local network; client isolation may block discovery.
 
-## QA
-- Unit test receiver states (missing/disabled/enabled).
-- On a physical TV verify the menu entry, D-pad focus, settings back navigation, disabled/missing state.
-- Start Android full-screen Cast from a phone, check picture/audio, disconnect and return to Home; check wallpapers and clock.
-- For AirPlay separately install the receiver, verify its launch and screen mirroring with an iOS sender.
-- For unsupported Miracast, do not report it as enabled. No VPS, Mac or new launcher permission needed.
+## Acceptance checks
+- Installed/enabled status is not a successful connection. Unit-test package states.
+- Physical Samsung Galaxy: Labs option present, Smart View discovers TV, picture and audio, disconnect, resume wallpaper and clock; test without Google Home.
+- Physical iPhone/iPad: AirPlay visible, PIN prompt, picture and audio, stop receiver, return to launcher.
+- D-pad navigation, missing/disabled receiver, install fallback, no unattended background service.
+- Do not release until the physical sender checks are recorded.

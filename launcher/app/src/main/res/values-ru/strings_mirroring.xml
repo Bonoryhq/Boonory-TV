@@ -1,17 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="screen_mirroring">Трансляция экрана</string>
-    <string name="mirror_intro">Подключите телефон или компьютер к той же локальной сети, что и телевизор. Запустите трансляцию на отправителе. Сервер Boonory не нужен.</string>
+    <string name="mirror_intro">Дублируйте экран телефона напрямую по домашней сети. Сервер Boonory не нужен.</string>
     <string name="mirror_google_cast">Google Cast · Android / компьютер</string>
     <string name="mirror_receiver_enabled">Приёмник установлен и включён (обнаружение не проверено)</string>
     <string name="mirror_receiver_disabled">Приёмник установлен, но отключён</string>
     <string name="mirror_receiver_missing">Приёмник не найден на телевизоре</string>
-    <string name="mirror_cast_steps">Android (включая Samsung): откройте Google Home, выберите телевизор и нажмите «Транслировать экран». Компьютер: меню Chrome → Трансляция → Источники → Экран. Завершите трансляцию на отправителе.</string>
+    <string name="mirror_cast_steps">Другие отправители: Google Home → Транслировать экран или Chrome → Трансляция → Экран.</string>
     <string name="mirror_receiver_settings">Настройки приложения-приёмника</string>
-    <string name="mirror_airplay">AirPlay · iPhone / iPad</string>
-    <string name="mirror_airplay_steps">Требуется отдельный открытый приёмник AirPlay Server. Откройте его и выполните настройку. На iPhone или iPad: Пункт управления → Повтор экрана. Завершите трансляцию на отправителе.</string>
-    <string name="mirror_airplay_project">Открыть официальную страницу AirPlay Server</string>
+    <string name="mirror_airplay">Screen Mirroring (AirPlay) · iPhone / iPad</string>
+    <string name="mirror_airplay_steps">Откройте AirPlay Server на ТВ, включите PIN в настройках приёмника и запустите приём. На iPhone или iPad: Пункт управления → Повтор экрана → имя ТВ. После завершения отключите трансляцию и остановите приёмник.</string>
+    <string name="mirror_airplay_project">Установить AirPlay Server</string>
     <string name="mirror_airplay_open">Открыть AirPlay Server</string>
-    <string name="mirror_limits">Google Cast — системная функция, а не встроенный приёмник Boonory. Samsung Smart View / беспроводный дисплей Windows (Miracast) требуют совместимого приёмника ТВ. Этот экран не включает Miracast и не обходит защиту контента.</string>
+    <string name="mirror_limits">Smart View по Google Cast требует поддержки Chromecast в Labs на телефоне. Нативный Miracast / Win+K не реализован; наличие установленного приёмника не гарантирует обнаружение или воспроизведение. Защищённый контент может быть недоступен.</string>
     <string name="mirror_close">Назад</string>
+    <string name="mirror_smart_view">Smart View · Samsung Galaxy</string>
+    <string name="mirror_smart_view_steps">На Samsung: шторка → Smart View → ⋮ → Настройки → Labs (Лаборатория) → Поддержка Chromecast. Включите её, вернитесь к Smart View и выберите телевизор. Google Home не требуется. Если параметра нет, этот способ недоступен на вашей версии One UI.</string>
 </resources>

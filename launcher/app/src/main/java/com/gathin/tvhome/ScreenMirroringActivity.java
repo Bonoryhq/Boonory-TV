@@ -78,7 +78,13 @@ public final class ScreenMirroringActivity extends Activity {
     private void openAirplay() {
         MirroringReceivers.State state = receiver(MirroringReceivers.AIRPLAY);
         if (state == MirroringReceivers.State.MISSING) {
-            open(new Intent(Intent.ACTION_VIEW, Uri.parse(AIRPLAY_PROJECT)));
+            // Prefer the TV store; fall back to the official independent distribution.
+            Intent store = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + MirroringReceivers.AIRPLAY));
+            try {
+                startActivity(store);
+            } catch (ActivityNotFoundException | SecurityException e) {
+                open(new Intent(Intent.ACTION_VIEW, Uri.parse(AIRPLAY_PROJECT)));
+            }
             return;
         }
         if (state == MirroringReceivers.State.ENABLED) {

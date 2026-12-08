@@ -18,15 +18,18 @@
             android:layout_marginTop="8dp" android:text="@string/mirror_intro"
             android:textColor="#FFACB8C1" android:textSize="17sp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="20dp" android:text="@string/mirror_google_cast"
+            android:layout_marginTop="20dp" android:text="@string/mirror_smart_view"
             android:textColor="#FFFFFFFF" android:textSize="23sp" />
         <TextView android:id="@+id/castStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:textColor="#FFB6D7FF" android:textSize="16sp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="6dp" android:text="@string/mirror_cast_steps"
+            android:layout_marginTop="6dp" android:text="@string/mirror_smart_view_steps"
             android:textColor="#FFEBEFF4" android:textSize="17sp" />
         <TextView android:id="@+id/castAction" style="@style/SettingsRow" android:layout_marginTop="10dp"
             android:text="@string/mirror_receiver_settings" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:text="@string/mirror_cast_steps"
+            android:textColor="#FFACB8C1" android:textSize="15sp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="20dp" android:text="@string/mirror_airplay"
             android:textColor="#FFFFFFFF" android:textSize="23sp" />
