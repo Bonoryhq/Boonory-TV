@@ -71,7 +71,7 @@ final class WallpaperPlayer {
     WallpaperPlayer(Context context, FrameLayout root, Config config) {
         this.root = root;
         backgroundColor = config.backgroundColor;
-        files = new ArrayList<>(WallpaperPacks.getFilesForHome(context, config));
+        files = new ArrayList<>(WallpaperPacks.getActiveFiles(context, config));
         int rotMin = WallpaperPacks.getRotationMinutes(context, config.wallpaperRotationMinutes);
         interval = rotMin > 0 ? rotMin * 60_000L : 0L;
         bitmapConfig = config.wallpaperTrueColor ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
@@ -86,8 +86,11 @@ final class WallpaperPlayer {
         // picture instead of resuming a filename that belonged to the previous one.
         String collection = collectionKey(files);
         if (!collection.equals(preferences.getString("collection", ""))) {
-            preferences.edit().putString("collection", collection)
-                    .remove("image").remove("changed").apply();
+            SharedPreferences.Editor edit = preferences.edit().putString("collection", collection);
+            if (WallpaperRotation.find(files, preferences.getString("image", "")) == null) {
+                edit.remove("image").remove("changed");
+            }
+            edit.apply();
         }
         DisplayMetrics metrics = context.getResources().getDisplayMetrics();
         width = metrics.widthPixels;
@@ -102,7 +105,7 @@ final class WallpaperPlayer {
             root.addView(image, 0, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             videoLayer = new LiveVideoLayer(context, root, 1);
-            videoLayer.setVolume(WallpaperPacks.getHomeVolume(context));
+            videoLayer.setVolume(WallpaperPacks.getVolume(context));
             showFirst();
         } else {
             videoLayer = null;
@@ -158,8 +161,8 @@ final class WallpaperPlayer {
         int rotMin = WallpaperPacks.getRotationMinutes(context, config.wallpaperRotationMinutes);
         interval = rotMin > 0 ? rotMin * 60_000L : 0L;
         order = WallpaperPacks.getRotationOrder(context, config.wallpaperOrder);
-        if (videoLayer != null) videoLayer.setVolume(WallpaperPacks.getHomeVolume(context));
-        List<File> nextFiles = WallpaperPacks.getFilesForHome(context, config);
+        if (videoLayer != null) videoLayer.setVolume(WallpaperPacks.getVolume(context));
+        List<File> nextFiles = WallpaperPacks.getActiveFiles(context, config);
         boolean changedCollection = !files.equals(nextFiles);
         if (changedCollection) {
             collectionGeneration++;
@@ -167,6 +170,7 @@ final class WallpaperPlayer {
         }
         files.clear();
         files.addAll(nextFiles);
+        if (changedCollection) preferences.edit().putString("collection", collectionKey(files)).apply();
         if (files.isEmpty()) {
             currentVideoFile = null;
             if (videoLayer != null) videoLayer.stop();

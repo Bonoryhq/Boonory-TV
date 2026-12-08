@@ -44,6 +44,9 @@ final class OnlineWallpaperCatalog {
         final String previewUrl;
         final File localFile;
         final String fileName;
+        WallpaperAudio audio = WallpaperAudio.UNKNOWN;
+        WallpaperAudio verifiedAudio = WallpaperAudio.UNKNOWN;
+        String credit = "";
 
         Item(String id, String title, String category, String source, boolean isVideo, String url, File localFile, String fileName) {
             this(id, title, category, source, isVideo, url, isVideo ? githubPreview(url) : url, localFile, fileName);
@@ -79,8 +82,37 @@ final class OnlineWallpaperCatalog {
         void onDone(boolean ok, File file);
     }
 
+    private static Item licensedVideo(String id, String title, String category, String source,
+                                      String url, String preview, String fileName, WallpaperAudio audio, String credit) {
+        Item item = new Item(id, title, category, source, true, url, preview, null, fileName);
+        item.audio = audio;
+        item.verifiedAudio = audio;
+        item.credit = credit;
+        return item;
+    }
+
     static List<Item> curatedDefaults(Context ctx) {
         List<Item> list = new ArrayList<>();
+        // Original licensed files, directly from Wikimedia. No proxy or new service.
+        list.add(licensedVideo("commons_fire", "Fire burning", CAT_NATURE, "Wikimedia Commons · 1080p",
+                "https://upload.wikimedia.org/wikipedia/commons/7/74/Fire_burning.webm", "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Fire_burning.webm/500px-Fire_burning.webm.jpg", "commons_fire.webm",
+                WallpaperAudio.PRESENT, "Gpkp · CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/"));
+        list.add(licensedVideo("commons_sea", "Waves of the sea", CAT_WATER, "Wikimedia Commons · 1080p",
+                "https://upload.wikimedia.org/wikipedia/commons/d/d6/Waves_of_the_sea_%28Video%29.webm", "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d6/Waves_of_the_sea_%28Video%29.webm/500px-Waves_of_the_sea_%28Video%29.webm.jpg", "commons_sea.webm",
+                WallpaperAudio.PRESENT, "Amada44 · CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/"));
+        list.add(licensedVideo("commons_shore", "Waves on the shore", CAT_WATER, "Wikimedia Commons",
+                "https://upload.wikimedia.org/wikipedia/commons/c/c7/Overhead_view_of_waves_on_the_shore.webm", "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Overhead_view_of_waves_on_the_shore.webm/500px-Overhead_view_of_waves_on_the_shore.webm.jpg", "commons_shore.webm",
+                WallpaperAudio.ABSENT, "MGA Photography · CC BY 3.0 · https://creativecommons.org/licenses/by/3.0/"));
+
+        list.add(licensedVideo("commons_kasauli", "Kasauli Hills time lapse", CAT_NATURE, "Wikimedia Commons · 1080p",
+                "https://upload.wikimedia.org/wikipedia/commons/f/fd/TIME_LAPSE_KASAULI.webm", "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/TIME_LAPSE_KASAULI.webm/500px-TIME_LAPSE_KASAULI.webm.jpg", "commons_kasauli.webm",
+                WallpaperAudio.ABSENT, "Niyati Sharma 1505 · CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/"));
+
+        list.add(licensedVideo("nasa_earth_5570", "Earth with clouds and night lights", CAT_SPACE, "NASA SVS · 1080p60",
+                "https://svs.gsfc.nasa.gov/vis/a000000/a005500/a005570/Earth_wAtmos_spin_02_1080p60.mp4",
+                "https://svs.gsfc.nasa.gov/vis/a000000/a005500/a005570/Earth_wAtmos_spin_02.01000.preview.jpg",
+                "nasa_earth_5570.mp4", WallpaperAudio.ABSENT, "Kel Elkins · NASA SVS · https://svs.gsfc.nasa.gov/5570/"));
+
         // Built-in Anime live 1080p MP4 scenes (instant, no API wait)
         list.add(new Item("an_gojo_neon", "Gojo Neon Nights · JJK", CAT_ANIME, "Anime Live · 1080p", true,
                 "https://raw.githubusercontent.com/adiambassador/wallpapers/main/jjk/gojo-neon-nights.1920x1080.mp4", null, "anime_gojo_neon.mp4"));
@@ -141,6 +173,7 @@ final class OnlineWallpaperCatalog {
             fetchGithubTree("adiambassador/wallpapers", "", include18Plus, merged);
             fetchGithubTree("usman-369/wallpapers", "animated/", include18Plus, merged);
 
+            // Preserve legacy catalog IDs/file names so old downloads remain addressable.
             List<Item> result = new ArrayList<>(merged.values());
             listener.onLoaded(result);
         }, "online-catalog").start();
@@ -314,6 +347,7 @@ final class OnlineWallpaperCatalog {
             boolean catOk = category == null || CAT_ALL.equals(category)
                     || (CAT_VIDEO.equals(category) && item.isVideo)
                     || (CAT_CUSTOM.equals(category) && item.localFile != null)
+                    || (CAT_NATURE.equals(category) && CAT_WATER.equals(item.category))
                     || category.equals(item.category);
             if (!catOk) continue;
             if (q.isEmpty()
@@ -340,6 +374,7 @@ final class OnlineWallpaperCatalog {
             try {
                 tmp = File.createTempFile("scene-", ".part", dst.getParentFile());
                 conn = (HttpURLConnection) new URL(item.url).openConnection();
+                conn.setRequestProperty("User-Agent", "BoonoryTV/1.0 (https://github.com/Bonoryhq/Boonory-TV)");
                 conn.setConnectTimeout(10000);
                 conn.setReadTimeout(20000);
                 if (conn.getResponseCode() != 200) {

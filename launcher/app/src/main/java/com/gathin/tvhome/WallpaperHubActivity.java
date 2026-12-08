@@ -51,6 +51,7 @@ public final class WallpaperHubActivity extends Activity {
             {OnlineWallpaperCatalog.CAT_ANIME, "Аниме"},
             {OnlineWallpaperCatalog.CAT_NATURE, "Природа"},
             {OnlineWallpaperCatalog.CAT_CITY, "Города"},
+            {OnlineWallpaperCatalog.CAT_SPACE, "Космос"},
             {OnlineWallpaperCatalog.CAT_CUSTOM, "Свои"}
     };
 
@@ -59,10 +60,12 @@ public final class WallpaperHubActivity extends Activity {
     private View scenesPage;
     private View settingsPage;
 
-    private TextView targetHome;
-    private TextView targetSleep;
     private TextView btnPacksManager;
     private LinearLayout filterRow;
+    private LinearLayout audioFilterRow;
+    private int audioFilter;
+    private int audioGeneration;
+    private final ExecutorService audioLoader = Executors.newSingleThreadExecutor();
     private EditText searchInput;
     private View catalogScroll;
     private LinearLayout catalogList;
@@ -88,7 +91,6 @@ public final class WallpaperHubActivity extends Activity {
 
     private boolean showingSettingsTab = false;
     private boolean showingPacksManager = false;
-    private boolean editingHome = true;
     private boolean layoutChanged = false;
     private String activeFilter = OnlineWallpaperCatalog.CAT_ALL;
     private String searchQuery = "";
@@ -138,10 +140,9 @@ public final class WallpaperHubActivity extends Activity {
         scenesPage = findViewById(R.id.scenesPage);
         settingsPage = findViewById(R.id.settingsPage);
 
-        targetHome = findViewById(R.id.targetHome);
-        targetSleep = findViewById(R.id.targetSleep);
         btnPacksManager = findViewById(R.id.btnPacksManager);
         filterRow = findViewById(R.id.filterRow);
+        audioFilterRow = findViewById(R.id.audioFilterRow);
         searchInput = findViewById(R.id.searchInput);
         catalogScroll = findViewById(R.id.catalogScroll);
         catalogList = findViewById(R.id.catalogList);
@@ -156,8 +157,6 @@ public final class WallpaperHubActivity extends Activity {
 
         tabScenes.setText(tr("Обои", "Wallpapers"));
         tabSettings.setText(tr("Настройки", "Settings"));
-        targetHome.setText(tr("Дом", "Home"));
-        targetSleep.setText(tr("Сон", "Sleep"));
         searchInput.setHint(tr("🔍 Поиск по названию...", "🔍 Search scenes..."));
         btnClosePacks.setText(tr("Готово", "Done"));
         newPackInput.setHint(tr("Название нового набора...", "New pack name..."));
@@ -167,23 +166,6 @@ public final class WallpaperHubActivity extends Activity {
         tabSettings.setOnClickListener(v -> switchTab(true));
         tabScenes.setOnFocusChangeListener((v, f) -> updateTopControls());
         tabSettings.setOnFocusChangeListener((v, f) -> updateTopControls());
-
-        targetHome.setOnClickListener(v -> {
-            editingHome = true;
-            refreshSelectedPreview();
-            updateTopControls();
-            refreshPacksView();
-            renderList();
-        });
-        targetSleep.setOnClickListener(v -> {
-            editingHome = false;
-            refreshSelectedPreview();
-            updateTopControls();
-            refreshPacksView();
-            renderList();
-        });
-        targetHome.setOnFocusChangeListener((v, f) -> updateTopControls());
-        targetSleep.setOnFocusChangeListener((v, f) -> updateTopControls());
 
         btnPacksManager.setOnClickListener(v -> togglePacksManager(!showingPacksManager));
         btnPacksManager.setOnFocusChangeListener((v, f) -> updateTopControls());
@@ -224,17 +206,18 @@ public final class WallpaperHubActivity extends Activity {
             String name = newPackInput.getText().toString().trim();
             if (name.isEmpty()) return;
             WallpaperPacks.PackInfo created = WallpaperPacks.createCustomPack(this, name);
-            if (editingHome) WallpaperPacks.setHomePackId(this, created.id);
-            else WallpaperPacks.setSleepPackId(this, created.id);
+            WallpaperPacks.setActivePackId(this, created.id);
             newPackInput.setText("");
             markWallpaperChanged();
             updateTopControls();
             refreshPacksView();
             renderList();
+            inspectLocalAudio();
         });
 
         updateTopControls();
         buildFilters();
+        buildAudioFilters();
         buildSettingsTab();
 
         allItems = OnlineWallpaperCatalog.curatedDefaults(this);
@@ -247,6 +230,7 @@ public final class WallpaperHubActivity extends Activity {
 
     private void reloadCatalog() {
         final int generation = ++catalogGeneration;
+        inspectLocalAudio();
         if (!WallpaperPacks.isNsfwEnabled(this)) {
             allItems.removeIf(item -> item.source.contains("18+"));
             onlineSearchItems.removeIf(item -> item.source.contains("18+"));
@@ -256,6 +240,7 @@ public final class WallpaperHubActivity extends Activity {
             if (isFinishing() || isDestroyed() || generation != catalogGeneration) return;
             allItems = items;
             renderList();
+            inspectLocalAudio();
         }));
     }
 
@@ -288,6 +273,7 @@ public final class WallpaperHubActivity extends Activity {
         if (previewVideo != null) previewVideo.stop();
         searchHandler.removeCallbacksAndMessages(null);
         previewLoader.shutdownNow();
+        audioLoader.shutdownNow();
     }
 
     @Override
@@ -335,6 +321,7 @@ public final class WallpaperHubActivity extends Activity {
     private void togglePacksManager(boolean show) {
         showingPacksManager = show;
         filterRow.setVisibility(show ? View.GONE : View.VISIBLE);
+        audioFilterRow.setVisibility(show ? View.GONE : View.VISIBLE);
         searchInput.setVisibility(show ? View.GONE : View.VISIBLE);
         catalogScroll.setVisibility(show ? View.GONE : View.VISIBLE);
         packsManagerPage.setVisibility(show ? View.VISIBLE : View.GONE);
@@ -348,21 +335,17 @@ public final class WallpaperHubActivity extends Activity {
     }
 
     private String currentPackId() {
-        return editingHome ? WallpaperPacks.getHomePackId(this) : WallpaperPacks.getSleepPackId(this);
+        return WallpaperPacks.getActivePackId(this);
     }
 
     private void updateTopControls() {
         styleSegment(tabScenes, !showingSettingsTab, tabScenes.hasFocus());
         styleSegment(tabSettings, showingSettingsTab, tabSettings.hasFocus());
-        styleSegment(targetHome, editingHome, targetHome.hasFocus());
-        styleSegment(targetSleep, !editingHome, targetSleep.hasFocus());
 
         String id = currentPackId();
         String title = WallpaperPacks.getPackTitle(this, id)
                 .replace(" (по умолчанию)", "")
                 .replace(" (отдельный)", "");
-        if ("Главный набор".equals(title)) title = "Главный";
-        if ("Ночной / Сон".equals(title)) title = "Ночной";
         btnPacksManager.setText(tr("Набор: ", "Pack: ") + title + " " + (showingPacksManager ? "▴" : "▾"));
         stylePill(btnPacksManager, showingPacksManager, btnPacksManager.hasFocus());
     }
@@ -406,6 +389,7 @@ public final class WallpaperHubActivity extends Activity {
             {OnlineWallpaperCatalog.CAT_ANIME, "Anime"},
             {OnlineWallpaperCatalog.CAT_NATURE, "Nature"},
             {OnlineWallpaperCatalog.CAT_CITY, "Cities"},
+            {OnlineWallpaperCatalog.CAT_SPACE, "Space"},
             {OnlineWallpaperCatalog.CAT_CUSTOM, "Local"}
     };
 
@@ -441,8 +425,73 @@ public final class WallpaperHubActivity extends Activity {
         }
     }
 
+    private void buildAudioFilters() {
+        String[] labels = {tr("Любой звук", "Any audio"), tr("Со звуком", "With audio"), tr("Без звука", "Silent")};
+        float dp = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < labels.length; i++) {
+            final int mode = i;
+            TextView chip = new TextView(this);
+            chip.setText(labels[i]);
+            chip.setTextSize(12f);
+            chip.setGravity(Gravity.CENTER);
+            chip.setFocusable(true);
+            chip.setFocusableInTouchMode(true);
+            chip.setPadding(0, Math.round(7 * dp), 0, Math.round(7 * dp));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMarginEnd(Math.round(5 * dp));
+            audioFilterRow.addView(chip, lp);
+            stylePill(chip, mode == audioFilter, false);
+            chip.setOnFocusChangeListener((v, focused) -> stylePill(chip, mode == audioFilter, focused));
+            chip.setOnClickListener(v -> {
+                audioFilter = mode;
+                for (int j = 0; j < audioFilterRow.getChildCount(); j++) {
+                    TextView child = (TextView) audioFilterRow.getChildAt(j);
+                    stylePill(child, j == audioFilter, child.hasFocus());
+                }
+                renderList();
+            });
+        }
+    }
+
+    private String audioLabel(OnlineWallpaperCatalog.Item item) {
+        if (!item.isVideo) return "";
+        switch (item.audio) {
+            case PRESENT: return tr(" · Со звуком", " · Audio");
+            case ABSENT: return tr(" · Без звука", " · Silent");
+            default: return tr(" · Звук неизвестен", " · Audio unknown");
+        }
+    }
+
+    private String creditLabel(OnlineWallpaperCatalog.Item item) {
+        return item.credit.isEmpty() ? "" : "\n" + item.credit;
+    }
+
+    private void inspectLocalAudio() {
+        final int generation = ++audioGeneration;
+        final List<OnlineWallpaperCatalog.Item> snapshot = new ArrayList<>(allItems);
+        final File dir = WallpaperPacks.packDir(this, currentPackId());
+        audioLoader.execute(() -> {
+            Map<OnlineWallpaperCatalog.Item, WallpaperAudio> results = new HashMap<>();
+            for (OnlineWallpaperCatalog.Item item : snapshot) {
+                if (Thread.currentThread().isInterrupted()) return;
+                if (!item.isVideo) continue;
+                File local = item.localFile != null ? item.localFile : new File(dir, item.fileName);
+                WallpaperAudio status = local.isFile() ? WallpaperAudioProbe.inspect(local) : item.verifiedAudio;
+                results.put(item, status);
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || generation != audioGeneration) return;
+                for (Map.Entry<OnlineWallpaperCatalog.Item, WallpaperAudio> result : results.entrySet()) {
+                    result.getKey().audio = result.getValue();
+                }
+                renderList();
+                refreshSelectedPreview();
+            });
+        });
+    }
+
     private void refreshPacksView() {
-        packsTitle.setText(editingHome ? tr("Наборы для Дома", "Home packs") : tr("Наборы для Сна", "Sleep packs"));
+        packsTitle.setText(tr("Мои наборы обоев", "My wallpaper packs"));
         packsList.removeAllViews();
         float dp = getResources().getDisplayMetrics().density;
         String activeId = currentPackId();
@@ -470,12 +519,12 @@ public final class WallpaperHubActivity extends Activity {
             styleCardBg(selectBtn, isCurrent, false);
             selectBtn.setOnFocusChangeListener((v, f) -> styleCardBg(selectBtn, isCurrent, f));
             selectBtn.setOnClickListener(v -> {
-                if (editingHome) WallpaperPacks.setHomePackId(this, info.id);
-                else WallpaperPacks.setSleepPackId(this, info.id);
+                WallpaperPacks.setActivePackId(this, info.id);
                 markWallpaperChanged();
                 refreshSelectedPreview();
                 togglePacksManager(false);
                 renderList();
+                inspectLocalAudio();
             });
             row.addView(selectBtn);
 
@@ -537,6 +586,7 @@ public final class WallpaperHubActivity extends Activity {
                 if (!dup) visible.add(it);
             }
         }
+        visible.removeIf(item -> !item.audio.matches(audioFilter, item.isVideo));
         if (selectedPreview != null && visible.stream().noneMatch(it -> it.id.equals(activePreviewId))) {
             activePreviewId = "";
             selectedPreview = null;
@@ -683,7 +733,7 @@ public final class WallpaperHubActivity extends Activity {
         col.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText(item.source);
+        sub.setText(item.source + audioLabel(item));
         sub.setTextSize(12f);
         sub.setTextColor(0x80FFFFFF);
         sub.setSingleLine(true);
@@ -737,12 +787,13 @@ public final class WallpaperHubActivity extends Activity {
         selectedPreview = item;
         previewCard.setVisibility(View.VISIBLE);
         previewTitle.setText(item.title);
-        previewMeta.setText((item.isVideo ? tr("Живое видео · ", "Live video · ") : tr("Фото · ", "Photo · ")) + item.source);
+        previewMeta.setText((item.isVideo ? tr("Живое видео · ", "Live video · ") : tr("Фото · ", "Photo · ")) + item.source + audioLabel(item) + creditLabel(item));
 
         // If already downloaded locally as video, play live preview immediately
         File local = item.localFile != null ? item.localFile : new File(WallpaperPacks.packDir(this, currentPackId()), item.fileName);
         if (item.isVideo && local.isFile() && local.length() > 0) {
             previewImage.setImageDrawable(null);
+            previewVideo.setVolume(WallpaperPacks.getVolume(this));
             previewVideo.play(local);
             return;
         }
@@ -759,7 +810,7 @@ public final class WallpaperHubActivity extends Activity {
         String pUrl = item.previewUrl;
         if (pUrl == null || pUrl.isEmpty()) {
             previewImage.setImageDrawable(null);
-            previewMeta.setText(tr("Предпросмотр после загрузки · ", "Preview after download · ") + item.source);
+            previewMeta.setText(tr("Предпросмотр после загрузки · ", "Preview after download · ") + item.source + audioLabel(item) + creditLabel(item));
             return;
         }
         Bitmap cached = previewCache.get(pUrl);
@@ -784,6 +835,7 @@ public final class WallpaperHubActivity extends Activity {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(spec).openConnection();
+            conn.setRequestProperty("User-Agent", "BoonoryTV/1.0 (https://github.com/Bonoryhq/Boonory-TV)");
             conn.setConnectTimeout(5000);
             conn.setReadTimeout(6000);
             if (conn.getResponseCode() != 200) return null;
@@ -801,10 +853,10 @@ public final class WallpaperHubActivity extends Activity {
 
     private void toggleItemInPack(OnlineWallpaperCatalog.Item item, String packId) {
         final String downloadKey = packId + "|" + item.id;
-        final boolean homeTarget = editingHome;
         if (downloadPct.containsKey(downloadKey)) return;
         if (WallpaperPacks.packContains(this, packId, item.fileName)) {
             WallpaperPacks.removeFromPack(this, packId, item.fileName);
+            inspectLocalAudio();
             markWallpaperChanged();
             updateTopControls();
             updateBadge(item, packId);
@@ -826,10 +878,10 @@ public final class WallpaperHubActivity extends Activity {
                 runOnUiThread(() -> {
                     downloadPct.remove(downloadKey);
                     if (ok) {
-                        String activePack = homeTarget ? WallpaperPacks.getHomePackId(WallpaperHubActivity.this) : WallpaperPacks.getSleepPackId(WallpaperHubActivity.this);
+                        String activePack = WallpaperPacks.getActivePackId(WallpaperHubActivity.this);
                         if (packId.equals(activePack)) {
                             getSharedPreferences("wallpaper_rotation", MODE_PRIVATE).edit()
-                                    .putString(homeTarget ? "image" : "sleep_image", item.fileName)
+                                    .putString("image", item.fileName)
                                     .putLong("changed", System.currentTimeMillis())
                                     .apply();
                         }
@@ -844,12 +896,13 @@ public final class WallpaperHubActivity extends Activity {
                             showPreview(item);
                         }
                         Toast.makeText(WallpaperHubActivity.this,
-                                (homeTarget ? tr("Добавлено для Дома: ", "Added to Home: ") : tr("Добавлено для Сна: ", "Added to Sleep: ")) + item.title,
+                                tr("Добавлено: ", "Added: ") + item.title,
                                 Toast.LENGTH_SHORT).show();
                     } else {
                         Toast.makeText(WallpaperHubActivity.this, tr("Ошибка загрузки: ", "Download failed: ") + item.title, Toast.LENGTH_SHORT).show();
                     }
                     updateBadge(item, packId);
+                    if (ok) inspectLocalAudio();
                 });
             }
         });
@@ -892,24 +945,14 @@ public final class WallpaperHubActivity extends Activity {
         }));
 
         final int[] volSteps = {0, 25, 50, 75, 100};
-        final int[] homeVol = {WallpaperPacks.getHomeVolume(this)};
-        settingsContainer.addView(makeSettingRow(tr("Звук видео (Дом)", "Video Sound (Home)"), homeVol[0] == 0 ? tr("Выкл", "Off") : homeVol[0] + "%", dp, val -> {
+        final int[] volume = {WallpaperPacks.getVolume(this)};
+        settingsContainer.addView(makeSettingRow(tr("Звук видео", "Video Sound"), volume[0] == 0 ? tr("Выкл", "Off") : volume[0] + "%", dp, val -> {
             int idx = 0;
-            for (int i = 0; i < volSteps.length; i++) if (volSteps[i] == homeVol[0]) idx = i;
-            homeVol[0] = volSteps[(idx + 1) % volSteps.length];
-            WallpaperPacks.setHomeVolume(this, homeVol[0]);
+            for (int i = 0; i < volSteps.length; i++) if (volSteps[i] == volume[0]) idx = i;
+            volume[0] = volSteps[(idx + 1) % volSteps.length];
+            WallpaperPacks.setVolume(this, volume[0]);
             markWallpaperChanged();
-            val.setText((homeVol[0] == 0 ? tr("Выкл", "Off") : homeVol[0] + "%") + "  ›");
-        }));
-
-        final int[] sleepVol = {WallpaperPacks.getSleepVolume(this)};
-        settingsContainer.addView(makeSettingRow(tr("Звук видео (Сон)", "Video Sound (Sleep)"), sleepVol[0] == 0 ? tr("Выкл", "Off") : sleepVol[0] + "%", dp, val -> {
-            int idx = 0;
-            for (int i = 0; i < volSteps.length; i++) if (volSteps[i] == sleepVol[0]) idx = i;
-            sleepVol[0] = volSteps[(idx + 1) % volSteps.length];
-            WallpaperPacks.setSleepVolume(this, sleepVol[0]);
-            markWallpaperChanged();
-            val.setText((sleepVol[0] == 0 ? tr("Выкл", "Off") : sleepVol[0] + "%") + "  ›");
+            val.setText((volume[0] == 0 ? tr("Выкл", "Off") : volume[0] + "%") + "  ›");
         }));
 
         // Section 2: Home Screen

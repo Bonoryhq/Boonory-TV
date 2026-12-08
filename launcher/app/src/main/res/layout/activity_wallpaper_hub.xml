@@ -116,48 +116,17 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <!-- Single compact row: [Дом | Сон] + [Набор ▾] -->
+            <!-- One active pack for both screens -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/apple_segmented_bg"
-                    android:orientation="horizontal"
-                    android:padding="3dp">
-
-                    <TextView
-                        android:id="@+id/targetHome"
-                        android:layout_width="68dp"
-                        android:layout_height="30dp"
-                        android:focusable="true"
-                        android:focusableInTouchMode="true"
-                        android:fontFamily="@string/font_medium"
-                        android:gravity="center"
-                        android:text="Дом"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/targetSleep"
-                        android:layout_width="68dp"
-                        android:layout_height="30dp"
-                        android:focusable="true"
-                        android:focusableInTouchMode="true"
-                        android:fontFamily="@string/font_medium"
-                        android:gravity="center"
-                        android:text="Сон"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
                 <TextView
                     android:id="@+id/btnPacksManager"
                     android:layout_width="0dp"
                     android:layout_height="36dp"
-                    android:layout_marginStart="10dp"
                     android:layout_weight="1"
                     android:ellipsize="end"
                     android:focusable="true"
@@ -177,6 +146,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
+                android:orientation="horizontal" />
+
+            <LinearLayout
+                android:id="@+id/audioFilterRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
                 android:orientation="horizontal" />
 
             <!-- Search bar -->
