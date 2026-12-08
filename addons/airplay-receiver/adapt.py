@@ -69,6 +69,7 @@ s = s[:a] + '''    if (mirroringActive && pin == null && !audioOnly) {
         }
     }
 ''' + s[b:]
+s = s.replace(".show(WindowInsetsCompat.Type.systemBars())", ".hide(WindowInsetsCompat.Type.systemBars())")
 s = s.replace("context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)", "false")
 s = s.replace("IconButton(onClick = onPip, modifier = Modifier.dpadFocus()) {", "if (false) IconButton(onClick = onPip, modifier = Modifier.dpadFocus()) {")
 p.write_text(s)

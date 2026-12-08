@@ -79,5 +79,5 @@ internal fun BoonoryAirPlayPanel(vm: MainViewModel, requestNetwork: () -> Unit, 
             ) { Text(stringResource(if (state == ServerState.RUNNING) R.string.btn_stop else R.string.boonory_airplay_close)) }
         }
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { focus.requestFocusUntilLanded() }
 }
