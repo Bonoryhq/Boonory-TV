@@ -44,6 +44,27 @@ jobs:
           declared="$(sed -n "s/^[[:space:]]*versionName '\([^']*\)'.*/\1/p" launcher/app/build.gradle)"
           test "$tag" = "v$declared"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Fetch pinned AirPlay receiver
+        uses: actions/checkout@v4
+        with:
+          repository: jqssun/android-airplay-server
+          ref: a46cca0a6a1274e9e33c0e750f0f1c1eb1d881ea
+          path: airplay-upstream
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-34 build-tools;34.0.0
+      - name: Build integrated AirPlay receiver
+        run: |
+          bash addons/airplay-receiver/build.sh airplay-upstream assembleRelease
+          mkdir -p airplay-artifacts
+          # Corresponding source includes modified upstream, all native submodules and adaptation scripts.
+          tar --exclude=.git --exclude=.gradle --exclude=build --exclude=.cxx --exclude=local.properties -czf airplay-artifacts/boonory-airplay-source.tar.gz airplay-upstream addons/airplay-receiver
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -105,6 +126,19 @@ jobs:
           new_code="$("$aapt" dump badging "$candidate" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")"
           test "$new_code" -gt "$old_code"
           echo "Release APK matches the verified installed certificate, package and increasing versionCode."
+      - name: Sign and verify receiver with launcher certificate
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          signer="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          "$signer" sign --ks "$RELEASE_STORE_FILE" --ks-key-alias "$RELEASE_KEY_ALIAS" --ks-pass env:RELEASE_STORE_PASSWORD --key-pass env:RELEASE_KEY_PASSWORD --out airplay-artifacts/boonory-airplay.apk airplay-upstream/app/build/outputs/apk/release/app-release-unsigned.apk
+          cert() { "$signer" verify --print-certs "$1" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p'; }
+          launcher_cert="$(cert launcher/app/build/outputs/apk/release/app-release.apk)"
+          receiver_cert="$(cert airplay-artifacts/boonory-airplay.apk)"
+          test -n "$launcher_cert" && test "$launcher_cert" = "$receiver_cert"
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -115,3 +149,5 @@ jobs:
           files: |
             launcher/app/build/outputs/apk/release/app-release.apk
             launcher/app/build/outputs/apk/debug/app-debug.apk
+            airplay-artifacts/boonory-airplay.apk
+            airplay-artifacts/boonory-airplay-source.tar.gz

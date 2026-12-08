@@ -53,6 +53,7 @@ Click **Settings** for the TV's own settings. Hold OK on it for its menu:
 
 - **Launcher settings**. With `launcher_settings_button` a click opens those instead, and the menu
   leaves the row out.
+- **Screen mirroring** opens the receiver status and connection instructions (see [Screen mirroring](boonory-screen-mirroring.md)).
 - **Native settings**, where the TV ships a settings app of its own beside Android's - Xiaomi China,
   TCL/FFALCON and Fire OS are in `settings_fallback_components` - because that app holds pages
   Android's has no row for, such as Xiaomi's Account & Security with the ADB switch.
@@ -87,6 +88,7 @@ The launcher's own page has these rows, top to bottom:
   time Home comes up after the TV starts. Once per boot, so Home and Back still reach the launcher.
 - **Follow theme (reset on-TV choices)**, which clears every choice above. Pushing or resetting a theme
   clears them too.
+- **Screen mirroring** opens the Google Cast and optional AirPlay receiver panel.
 - **Choose default home** opens Android's home picker, and **TV system settings** the TV's own settings
   page.
 

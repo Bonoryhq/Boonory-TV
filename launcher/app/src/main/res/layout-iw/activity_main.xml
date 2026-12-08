@@ -356,6 +356,13 @@
                     android:nextFocusDown="@+id/grid" />
 
                 <TextView
+                    android:id="@+id/btnAirPlay"
+                    style="@style/TopButtonIcon"
+                    android:contentDescription="@string/airplay_panel_title"
+                    android:drawableStart="@drawable/ic_airplay_panel"
+                    android:nextFocusDown="@+id/grid" />
+
+                <TextView
                     android:id="@+id/btnLibraryTop"
                     style="@style/TopButtonIcon"
                     android:visibility="gone"

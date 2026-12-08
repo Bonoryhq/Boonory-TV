@@ -993,6 +993,9 @@ public final class WallpaperHubActivity extends Activity {
 
         // Section 3: System
         settingsContainer.addView(makeSectionHeader(tr("СИСТЕМА", "SYSTEM"), dp, true));
+        settingsContainer.addView(makeSettingRow(getString(R.string.screen_mirroring),
+                tr("Открыть", "Open"), dp,
+                val -> startActivity(new Intent(this, ScreenMirroringActivity.class))));
 
         final AppUpdater.ReleaseInfo[] pendingUpdate = {null};
         final TextView[] updateValRef = {null};
