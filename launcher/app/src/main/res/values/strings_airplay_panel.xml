@@ -1,0 +1,6 @@
+<resources>
+    <string name="airplay_panel_title">AirPlay</string>
+    <string name="airplay_panel_setup">Install AirPlay component</string>
+    <string name="airplay_panel_missing">The integrated receiver is not available. Install the matching AirPlay component from the Boonory TV release.</string>
+    <string name="airplay_panel_legacy">Open previous receiver</string>
+</resources>

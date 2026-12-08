@@ -73,3 +73,28 @@ jobs:
         with:
           name: boonory-tv-qa
           path: qa-artifacts/boonory-tv-qa.apk
+      - name: Fetch pinned AirPlay receiver
+        uses: actions/checkout@v4
+        with:
+          repository: jqssun/android-airplay-server
+          ref: a46cca0a6a1274e9e33c0e750f0f1c1eb1d881ea
+          path: airplay-upstream
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build integrated AirPlay receiver
+        run: |
+          bash addons/airplay-receiver/build.sh airplay-upstream assembleDebug
+          mkdir -p airplay-artifacts
+          cp airplay-upstream/app/build/outputs/apk/debug/app-debug.apk airplay-artifacts/boonory-airplay-debug.apk
+          # Both debug APKs must use the same signing certificate for signature permission.
+          signer="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          cert() { "$signer" verify --print-certs "$1" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p'; }
+          test "$(cert launcher/app/build/outputs/apk/debug/app-debug.apk)" = "$(cert airplay-artifacts/boonory-airplay-debug.apk)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boonory-airplay-debug
+          path: airplay-artifacts/boonory-airplay-debug.apk
