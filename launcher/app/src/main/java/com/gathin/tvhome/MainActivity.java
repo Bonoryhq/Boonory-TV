@@ -629,6 +629,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 ViewGroup.LayoutParams lp = greeting.getLayoutParams();
                 lp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
                 greeting.setLayoutParams(lp);
+                // Hebrew originally anchors controls to the bottom of the clock block. Keep
+                // Settings reachable even when every header widget is hidden.
+                View topButtons = findViewById(R.id.topButtons);
+                RelativeLayout.LayoutParams buttons = (RelativeLayout.LayoutParams) topButtons.getLayoutParams();
+                buttons.removeRule(RelativeLayout.ALIGN_BOTTOM);
+                buttons.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+                buttons.bottomMargin = 0;
+                topButtons.setLayoutParams(buttons);
             }
         }
         if (!homeDateEnabled) ((View) findViewById(R.id.date).getParent()).setVisibility(View.GONE);
