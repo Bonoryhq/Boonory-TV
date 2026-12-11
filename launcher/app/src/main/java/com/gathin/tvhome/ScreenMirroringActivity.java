@@ -29,8 +29,10 @@ public final class ScreenMirroringActivity extends Activity {
         castAction.setOnClickListener(v -> openAppInfo(MirroringReceivers.GOOGLE_CAST));
         airplayAction.setOnClickListener(v -> AirPlayPanelActivity.open(this));
         findViewById(R.id.mirrorClose).setOnClickListener(v -> finish());
+        findViewById(R.id.mirrorLicenses).setOnClickListener(v -> showLicenses());
         refresh();
-        (castAction.getVisibility() == View.VISIBLE ? castAction : airplayAction).requestFocus();
+        (castAction.getVisibility() == View.VISIBLE ? castAction :
+                airplayAction.getVisibility() == View.VISIBLE ? airplayAction : findViewById(R.id.mirrorLicenses)).requestFocus();
     }
 
     @Override protected void onResume() {
@@ -57,14 +59,20 @@ public final class ScreenMirroringActivity extends Activity {
 
     private void refresh() {
         MirroringReceivers.State cast = receiver(MirroringReceivers.GOOGLE_CAST);
-        MirroringReceivers.State airplay = receiver(AirPlayPanelActivity.RECEIVER);
+        boolean airplay = AirPlayPanelActivity.available(this);
         castStatus.setText(status(cast));
-        airplayStatus.setText(status(airplay));
+        airplayStatus.setText(airplay ? R.string.airplay_built_in : R.string.airplay_core_only);
         castAction.setVisibility(cast == MirroringReceivers.State.MISSING ? View.GONE : View.VISIBLE);
-        airplayAction.setText(airplay == MirroringReceivers.State.MISSING
-                ? R.string.airplay_panel_setup
-                : airplay == MirroringReceivers.State.DISABLED
-                    ? R.string.mirror_receiver_settings : R.string.mirror_airplay_open);
+        airplayAction.setText(R.string.mirror_airplay_open);
+        airplayAction.setVisibility(airplay ? View.VISIBLE : View.GONE);
+    }
+
+    private void showLicenses() {
+        String text = getString(AirPlayPanelActivity.available(this)
+                ? R.string.airplay_full_license : R.string.airplay_core_license);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.airplay_licenses).setMessage(text)
+                .setPositiveButton(android.R.string.ok, null).show();
     }
 
     private void openAppInfo(String pkg) {

@@ -19,6 +19,7 @@ for lang, hint, close in [
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(f'<resources><string name="boonory_airplay_hint">{hint}</string><string name="boonory_airplay_close">{close}</string></resources>\n')
 PY
+if [ "${2:-}" = prepare ]; then exit 0; fi
 cd "$upstream"
 # Keep this newer Gradle distribution independent of the launcher Gradle init scripts/cache.
 export GRADLE_USER_HOME="${RUNNER_TEMP:-$HOME}/boonory-airplay-gradle"

@@ -72,3 +72,8 @@ cd launcher
 
 Output APK:
 `launcher/app/build/outputs/apk/debug/app-debug.apk`
+
+
+## Boonory TV Full — AirPlay and licensing
+
+Full release includes AirPlay inside the same APK. No separate app download. The combined APK is distributed under [GNU GPLv3](LICENSE-FULL); standalone launcher source retains [MIT](LICENSE). FFmpeg is used under LGPL-2.1-or-later. The matching complete source archive accompanies the [release APK](https://github.com/Bonoryhq/Boonory-TV/releases); see [component notices](addons/airplay-receiver/FULL-LICENSES.md) and [Full build instructions](addons/airplay-receiver/BUILD-FULL.md). The plain launcher Gradle project builds the standalone core only, without AirPlay. First connection after migration from the old companion requires a new PIN. Stop any old receiver before using the built-in one.

@@ -8,10 +8,10 @@
     <string name="mirror_receiver_missing">Приёмник не найден на телевизоре</string>
     <string name="mirror_cast_steps">Другие отправители: Google Home → Транслировать экран или Chrome → Трансляция → Экран.</string>
     <string name="mirror_receiver_settings">Настройки приложения-приёмника</string>
-    <string name="mirror_airplay">Screen Mirroring (AirPlay) · iPhone / iPad</string>
-    <string name="mirror_airplay_steps">Откройте AirPlay Server на ТВ, включите PIN в настройках приёмника и запустите приём. На iPhone или iPad: Пункт управления → Повтор экрана → имя ТВ. После завершения отключите трансляцию и остановите приёмник.</string>
+    <string name="mirror_airplay">Screen Mirroring (AirPlay) · Mac / iPhone / iPad</string>
+    <string name="mirror_airplay_steps">Откройте AirPlay на ТВ. На Mac, iPhone или iPad выберите Boonory TV в повторе экрана и введите PIN один раз. После завершения нажмите «Стоп».</string>
     <string name="mirror_airplay_project">Установить AirPlay Server</string>
-    <string name="mirror_airplay_open">Открыть AirPlay Server</string>
+    <string name="mirror_airplay_open">Открыть AirPlay</string>
     <string name="mirror_limits">Smart View по Google Cast требует поддержки Chromecast в Labs на телефоне. Нативный Miracast / Win+K не реализован; наличие установленного приёмника не гарантирует обнаружение или воспроизведение. Защищённый контент может быть недоступен.</string>
     <string name="mirror_close">Назад</string>
     <string name="mirror_smart_view">Smart View · Samsung Galaxy</string>

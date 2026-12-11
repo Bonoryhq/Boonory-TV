@@ -59,20 +59,22 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platforms;android-34 build-tools;34.0.0
-      - name: Build integrated AirPlay receiver
+      - name: Build Full release APK and verify embedded engine
         run: |
-          bash addons/airplay-receiver/build.sh airplay-upstream assembleRelease
-          mkdir -p airplay-artifacts
-          # Corresponding source includes modified upstream, all native submodules and adaptation scripts.
-          tar --exclude=.git --exclude=.gradle --exclude=build --exclude=.cxx --exclude=local.properties -czf airplay-artifacts/boonory-airplay-source.tar.gz airplay-upstream addons/airplay-receiver
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platforms;android-34 build-tools;34.0.0
-      - uses: gradle/actions/setup-gradle@v4
+          bash addons/airplay-receiver/build-full.sh airplay-upstream :app:assembleRelease
+          python3 addons/airplay-receiver/check-apk.py airplay-upstream/app/build/outputs/apk/release/app-release.apk
+      - name: Archive exact corresponding source
+        run: |
+          set -euo pipefail
+          mkdir -p full-artifacts
+          touch airplay-upstream/boonory-source-prepared
+          cp LICENSE airplay-upstream/LICENSE-MIT
+          cp LICENSE-FULL airplay-upstream/
+          cp addons/airplay-receiver/FULL-LICENSES.md airplay-upstream/
+          cp -r addons/airplay-receiver airplay-upstream/boonory-build-scripts
+          cp addons/airplay-receiver/BUILD-FULL.md airplay-upstream/BUILD-FULL.md
+          tar --exclude=.git --exclude=.gradle --exclude=airplay-upstream/app/build --exclude=airplay-upstream/launcher-core/build --exclude=.cxx --exclude=local.properties --exclude=__pycache__ -czf full-artifacts/boonory-tv-full-source.tar.gz airplay-upstream
+          test -s full-artifacts/boonory-tv-full-source.tar.gz
       - name: Require release signing key
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
@@ -85,21 +87,19 @@ jobs:
           printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
           chmod 600 "$RUNNER_TEMP/release.keystore"
           echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
-      - name: Build release & debug APKs
-        working-directory: launcher
+      - name: Sign Full APK using original launcher certificate
         env:
           RELEASE_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug assembleRelease -PHOME_KEY_SERVICE=1
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign --ks "$RELEASE_STORE_FILE" --ks-key-alias "$RELEASE_KEY_ALIAS" --ks-pass env:RELEASE_STORE_PASSWORD --key-pass env:RELEASE_KEY_PASSWORD --out full-artifacts/app-release.apk airplay-upstream/app/build/outputs/apk/release/app-release.apk
       - name: Verify upgrade compatibility before publication
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          candidate=launcher/app/build/outputs/apk/release/app-release.apk
+          candidate=full-artifacts/app-release.apk
           baseline="$RUNNER_TEMP/boonory-baseline.apk"
           baseline_tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
           gh release download "$baseline_tag" --repo "$GITHUB_REPOSITORY" --pattern app-release.apk --output "$baseline"
@@ -126,19 +126,6 @@ jobs:
           new_code="$("$aapt" dump badging "$candidate" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")"
           test "$new_code" -gt "$old_code"
           echo "Release APK matches the verified installed certificate, package and increasing versionCode."
-      - name: Sign and verify receiver with launcher certificate
-        env:
-          RELEASE_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          signer="$ANDROID_HOME/build-tools/34.0.0/apksigner"
-          "$signer" sign --ks "$RELEASE_STORE_FILE" --ks-key-alias "$RELEASE_KEY_ALIAS" --ks-pass env:RELEASE_STORE_PASSWORD --key-pass env:RELEASE_KEY_PASSWORD --out airplay-artifacts/boonory-airplay.apk airplay-upstream/app/build/outputs/apk/release/app-release-unsigned.apk
-          cert() { "$signer" verify --print-certs "$1" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p'; }
-          launcher_cert="$(cert launcher/app/build/outputs/apk/release/app-release.apk)"
-          receiver_cert="$(cert airplay-artifacts/boonory-airplay.apk)"
-          test -n "$launcher_cert" && test "$launcher_cert" = "$receiver_cert"
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -146,8 +133,12 @@ jobs:
           name: Boonory TV ${{ steps.release_tag.outputs.tag }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
+          body: |
+            One APK: AirPlay built in, with independent screen widget controls.
+            On migration from the old companion, pair Apple devices once again.
+            Full application distributed under GPLv3; standalone launcher source retains MIT.
+            Uses FFmpeg (LGPL-2.1 or later). Matching complete source archive below.
+            Stop any old AirPlay app before opening the new receiver.
           files: |
-            launcher/app/build/outputs/apk/release/app-release.apk
-            launcher/app/build/outputs/apk/debug/app-debug.apk
-            airplay-artifacts/boonory-airplay.apk
-            airplay-artifacts/boonory-airplay-source.tar.gz
+            full-artifacts/app-release.apk
+            full-artifacts/boonory-tv-full-source.tar.gz
