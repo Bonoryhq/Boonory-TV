@@ -27,7 +27,7 @@ android {
     compileSdk 37
     defaultConfig {
         minSdk 26
-        consumerProguardFiles 'proguard-rules.pro'
+        // Global shrinker rules belong to the Full application, not this library.
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
