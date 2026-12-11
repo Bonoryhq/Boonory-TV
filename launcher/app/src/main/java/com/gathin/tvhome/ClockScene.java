@@ -48,6 +48,8 @@ final class ClockScene {
     private final Random random = new Random();
     private final View content;
     private final TextView weather;
+    private final View time, date, scrim;
+    private int visibilityGeneration;
     private final LiveVideoLayer videoLayer;
     private final KenBurnsMotion motion = new KenBurnsMotion();
     private final ClockRefresh clockRefresh;
@@ -87,6 +89,9 @@ final class ClockScene {
     ClockScene(View root) {
         content = root.findViewById(R.id.dreamContent);
         weather = root.findViewById(R.id.dreamWeather);
+        time = root.findViewById(R.id.dreamTime);
+        date = root.findViewById(R.id.dreamDate);
+        scrim = root.findViewById(R.id.dreamScrim);
         clockRefresh = new ClockRefresh(content);
         ambient = root.findViewById(R.id.dreamAmbient);
         ViewGroup ambientParent = (ambient != null && ambient.getParent() instanceof ViewGroup)
@@ -103,17 +108,27 @@ final class ClockScene {
     }
 
     void start() {
+        Context ctx = content.getContext();
+        boolean showTime = WidgetVisibility.SLEEP_TIME.enabled(ctx, true);
+        boolean showDate = WidgetVisibility.SLEEP_DATE.enabled(ctx, true);
+        boolean showWeather = WidgetVisibility.SLEEP_WEATHER.enabled(ctx, !ctx.getResources().getBoolean(R.bool.rtl_menu_bar));
+        int visibility = ++visibilityGeneration;
+        content.setVisibility(showTime || showDate ? View.VISIBLE : View.GONE);
+        time.setVisibility(showTime ? View.VISIBLE : View.GONE);
+        date.setVisibility(showDate ? View.VISIBLE : View.GONE);
+        if (scrim != null) scrim.setVisibility(showTime || showDate || showWeather ? View.VISIBLE : View.GONE);
+        if (weather != null) weather.setVisibility(View.GONE);
         content.setAlpha(1f);
         content.bringToFront();
         if (weather != null) weather.bringToFront();
         handler.removeCallbacks(tick);
         handler.postDelayed(tick, MOVE_MS);
-        clockRefresh.start();
+        if (showTime || showDate) clockRefresh.start();
         if (wallpaperFile != null && (!wallpaperShown || WallpaperPacks.isVideoFile(wallpaperFile))) loadWallpaper();
         if (wallpaperFile != null && !WallpaperPacks.isVideoFile(wallpaperFile)) motion.start(ambient);
-        if (weather != null) {
+        if (weather != null && showWeather) {
             WeatherWidget.fetchAsync(content.getContext(), (badge, widget) -> {
-                if (!widget.isEmpty()) {
+                if (visibilityGeneration == visibility && !widget.isEmpty()) {
                     weather.setText(widget);
                     weather.setVisibility(View.VISIBLE);
                 }
@@ -122,6 +137,7 @@ final class ClockScene {
     }
 
     void stop() {
+        visibilityGeneration++;
         handler.removeCallbacksAndMessages(null);   // the tick and any glow steps still queued
         clockRefresh.stop();
         content.animate().cancel();

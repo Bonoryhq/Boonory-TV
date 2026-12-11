@@ -22,6 +22,7 @@
         android:orientation="vertical">
 
         <LinearLayout
+            android:id="@+id/dreamTime"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
@@ -69,4 +70,24 @@
             android:letterSpacing="0.14"
             android:textAllCaps="true" />
     </LinearLayout>
+    <TextView
+        android:id="@+id/dreamWeather"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|left"
+        android:layout_marginStart="42dp"
+        android:layout_marginBottom="36dp"
+        android:background="@drawable/dream_weather_bg"
+        android:fontFamily="@string/font_regular"
+        android:paddingStart="16dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="9dp"
+        android:shadowColor="#4D000000"
+        android:shadowDx="0"
+        android:shadowDy="2"
+        android:shadowRadius="6"
+        android:textColor="#BFFFFFFF"
+        android:textSize="15sp"
+        android:visibility="gone" />
 </FrameLayout>
