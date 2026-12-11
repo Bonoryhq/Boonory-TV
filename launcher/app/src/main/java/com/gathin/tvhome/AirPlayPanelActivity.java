@@ -26,10 +26,13 @@ public final class AirPlayPanelActivity extends Activity {
                     != android.content.pm.PackageManager.SIGNATURE_MATCH) {
                 return false;
             }
+            android.content.pm.PackageInfo info = host.getPackageManager().getPackageInfo(RECEIVER, 0);
+            long code = android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+            if (code < 37) return false; // old companion has only session-local pairing
             host.startActivity(new Intent().setComponent(new ComponentName(RECEIVER, ACTIVITY)));
             host.overridePendingTransition(0, 0);
             return true;
-        } catch (ActivityNotFoundException | SecurityException unavailable) {
+        } catch (ActivityNotFoundException | SecurityException | android.content.pm.PackageManager.NameNotFoundException unavailable) {
             return false;
         }
     }
