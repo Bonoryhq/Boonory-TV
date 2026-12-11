@@ -57,6 +57,12 @@ public final class WallpaperHubActivity extends Activity {
 
     private TextView tabScenes;
     private TextView tabSettings;
+    private TextView tabWidgets;
+    private View widgetsPage;
+    private WidgetPanel widgetPanel;
+    private enum Page { SCENES, WIDGETS, SETTINGS }
+    private Page page = Page.SCENES;
+    static final String EXTRA_WIDGET_SCREEN = "widget_screen";
     private View scenesPage;
     private View settingsPage;
 
@@ -89,7 +95,6 @@ public final class WallpaperHubActivity extends Activity {
     private TextView btnCreatePackConfirm;
     private LinearLayout settingsContainer;
 
-    private boolean showingSettingsTab = false;
     private boolean showingPacksManager = false;
     private boolean layoutChanged = false;
     private String activeFilter = OnlineWallpaperCatalog.CAT_ALL;
@@ -137,6 +142,14 @@ public final class WallpaperHubActivity extends Activity {
 
         tabScenes = findViewById(R.id.tabScenes);
         tabSettings = findViewById(R.id.tabSettings);
+        tabWidgets = findViewById(R.id.tabWidgets);
+        widgetsPage = findViewById(R.id.widgetsPage);
+        tabScenes.setNextFocusRightId(R.id.tabWidgets);
+        tabWidgets.setNextFocusLeftId(R.id.tabScenes);
+        tabWidgets.setNextFocusRightId(R.id.tabSettings);
+        tabSettings.setNextFocusLeftId(R.id.tabWidgets);
+        widgetPanel = new WidgetPanel(this, findViewById(R.id.widgetControls),
+                findViewById(R.id.previewContainer), this::markLayoutChanged);
         scenesPage = findViewById(R.id.scenesPage);
         settingsPage = findViewById(R.id.settingsPage);
 
@@ -162,8 +175,10 @@ public final class WallpaperHubActivity extends Activity {
         newPackInput.setHint(tr("Название нового набора...", "New pack name..."));
         btnCreatePackConfirm.setText(tr("+ Создать", "+ Create"));
 
-        tabScenes.setOnClickListener(v -> switchTab(false));
-        tabSettings.setOnClickListener(v -> switchTab(true));
+        tabScenes.setOnClickListener(v -> switchTab(Page.SCENES));
+        tabWidgets.setOnClickListener(v -> switchTab(Page.WIDGETS));
+        tabSettings.setOnClickListener(v -> switchTab(Page.SETTINGS));
+        tabWidgets.setOnFocusChangeListener((v, f) -> updateTopControls());
         tabScenes.setOnFocusChangeListener((v, f) -> updateTopControls());
         tabSettings.setOnFocusChangeListener((v, f) -> updateTopControls());
 
@@ -223,7 +238,13 @@ public final class WallpaperHubActivity extends Activity {
         allItems = OnlineWallpaperCatalog.curatedDefaults(this);
         renderList();
         if (!allItems.isEmpty()) showPreview(allItems.get(0));
-        tabScenes.requestFocus();
+        if (getIntent().hasExtra(EXTRA_WIDGET_SCREEN)) {
+            widgetPanel.selectScreen(getIntent().getBooleanExtra(EXTRA_WIDGET_SCREEN, false));
+            switchTab(Page.WIDGETS);
+            tabWidgets.requestFocus();
+        } else {
+            tabScenes.requestFocus();
+        }
 
         reloadCatalog();
     }
@@ -261,7 +282,7 @@ public final class WallpaperHubActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!showingSettingsTab && selectedPreview != null) {
+        if (page == Page.SCENES && selectedPreview != null) {
             activePreviewId = "";
             showPreview(selectedPreview);
         }
@@ -271,6 +292,7 @@ public final class WallpaperHubActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         if (previewVideo != null) previewVideo.stop();
+        if (widgetPanel != null) widgetPanel.setVisible(false);
         searchHandler.removeCallbacksAndMessages(null);
         previewLoader.shutdownNow();
         audioLoader.shutdownNow();
@@ -300,21 +322,25 @@ public final class WallpaperHubActivity extends Activity {
         setResult(RESULT_OK, new Intent().putExtra("wallpaper_only", false));
     }
 
-    private void switchTab(boolean settingsTab) {
-        showingSettingsTab = settingsTab;
-        if (settingsTab) {
-            if (showingPacksManager) {
-                togglePacksManager(false);
-                tabSettings.requestFocus();
-            }
-            if (previewVideo != null) previewVideo.pause();
+    private void switchTab(Page next) {
+        if (page == next) return;
+        if (showingPacksManager) togglePacksManager(false);
+        page = next;
+        scenesPage.setVisibility(next == Page.SCENES ? View.VISIBLE : View.GONE);
+        widgetsPage.setVisibility(next == Page.WIDGETS ? View.VISIBLE : View.GONE);
+        settingsPage.setVisibility(next == Page.SETTINGS ? View.VISIBLE : View.GONE);
+        if (next != Page.SCENES) {
+            previewVideo.stop();
             previewCard.setVisibility(View.INVISIBLE);
         } else if (selectedPreview != null) {
             activePreviewId = "";
             showPreview(selectedPreview);
         }
-        scenesPage.setVisibility(settingsTab ? View.GONE : View.VISIBLE);
-        settingsPage.setVisibility(settingsTab ? View.VISIBLE : View.GONE);
+        widgetPanel.setVisible(next == Page.WIDGETS);
+        tabWidgets.setNextFocusDownId(next == Page.WIDGETS ? widgetPanel.selectorId() : View.NO_ID);
+        if (next == Page.SCENES) tabScenes.requestFocus();
+        else if (next == Page.WIDGETS) tabWidgets.requestFocus();
+        else tabSettings.requestFocus();
         updateTopControls();
     }
 
@@ -339,8 +365,9 @@ public final class WallpaperHubActivity extends Activity {
     }
 
     private void updateTopControls() {
-        styleSegment(tabScenes, !showingSettingsTab, tabScenes.hasFocus());
-        styleSegment(tabSettings, showingSettingsTab, tabSettings.hasFocus());
+        styleSegment(tabScenes, page == Page.SCENES, tabScenes.hasFocus());
+        styleSegment(tabWidgets, page == Page.WIDGETS, tabWidgets.hasFocus());
+        styleSegment(tabSettings, page == Page.SETTINGS, tabSettings.hasFocus());
 
         String id = currentPackId();
         String title = WallpaperPacks.getPackTitle(this, id)
@@ -782,7 +809,7 @@ public final class WallpaperHubActivity extends Activity {
     }
 
     private void showPreview(OnlineWallpaperCatalog.Item item) {
-        if (showingSettingsTab || item == null || item.id.equals(activePreviewId)) return;
+        if (page != Page.SCENES || item == null || item.id.equals(activePreviewId)) return;
         activePreviewId = item.id;
         selectedPreview = item;
         previewCard.setVisibility(View.VISIBLE);
@@ -825,7 +852,7 @@ public final class WallpaperHubActivity extends Activity {
             if (bmp != null) {
                 previewCache.put(pUrl, bmp);
                 runOnUiThread(() -> {
-                    if (targetId.equals(activePreviewId)) previewImage.setImageBitmap(bmp);
+                    if (page == Page.SCENES && targetId.equals(activePreviewId)) previewImage.setImageBitmap(bmp);
                 });
             }
         });

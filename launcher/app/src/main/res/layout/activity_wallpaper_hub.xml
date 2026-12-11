@@ -95,6 +95,18 @@
                 android:textSize="14sp" />
 
             <TextView
+                android:id="@+id/tabWidgets"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:fontFamily="@string/font_medium"
+                android:gravity="center"
+                android:text="@string/widgets_tab"
+                android:textSize="14sp" />
+
+            <TextView
                 android:id="@+id/tabSettings"
                 android:layout_width="0dp"
                 android:layout_height="36dp"
@@ -282,7 +294,23 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- TAB 2: CLEAN SETTINGS -->
+        <!-- Widget visibility controls share the existing panel and preference keys. -->
+        <ScrollView
+            android:id="@+id/widgetsPage"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="16dp"
+            android:layout_weight="1"
+            android:scrollbars="none"
+            android:visibility="gone">
+            <LinearLayout
+                android:id="@+id/widgetControls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
+
+        <!-- TAB 3: CLEAN SETTINGS -->
         <ScrollView
             android:id="@+id/settingsPage"
             android:layout_width="match_parent"

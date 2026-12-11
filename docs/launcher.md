@@ -71,6 +71,8 @@ app library) and **App info** where the firmware has that page. Add to dock asks
 swaps the app into it; Replace asks for the app instead, and the two swap places. Back goes a step back,
 and from the first step it leaves the menu. An empty dock place has no menu.
 
+**Boonory TV:** the house icon opens the side panel. Select **Widgets** between Wallpapers and Settings, then Home screen or Screensaver. The sample wallpaper preview updates immediately; switches save automatically, and Reset defaults affects only the selected screen. No additional download is needed.
+
 The launcher's own page has these rows, top to bottom:
 
 - **Reorder apps**, only with `launcher_settings_button`, the same as the menu's.
@@ -81,7 +83,7 @@ The launcher's own page has these rows, top to bottom:
   clocks (Home and the clock screensaver) to that, whatever the TV uses (`clock_format` in a theme).
 - **Home screen widgets**: independently show or hide the clock, date, greeting, and weather.
 - **Screensaver widgets**: independently show or hide the clock, date, and weather. Switch all off for wallpaper only.
-  Widget choices are independent of wallpaper/theme settings; Reset defaults in each dialog restores that screen.
+  Widget choices are independent of wallpaper/theme settings; Reset defaults in the Widgets tab restores only that screen.
 - **Wallpaper**: one picture from the theme's collection (or its `wallpaper.jpg`), **None**, or **Theme
   default**. A pick holds that picture and stops the rotation until you choose Theme default, press
   Follow theme, or push the theme again.
