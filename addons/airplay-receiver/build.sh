@@ -12,8 +12,8 @@ from pathlib import Path
 import sys
 root = Path(sys.argv[1]) / "app/src/main/res"
 for lang, hint, close in [
-    ("values", "On your iPhone or iPad, open Screen Mirroring and select Boonory TV.", "Close"),
-    ("values-ru", "На iPhone или iPad откройте Повтор экрана и выберите Boonory TV.", "Закрыть")
+    ("values", "On your Mac, iPhone or iPad, select Boonory TV in Screen Mirroring. Enter the PIN once; paired devices are remembered.", "Close"),
+    ("values-ru", "На Mac, iPhone или iPad выберите Boonory TV в повторе экрана. Введите PIN один раз; сопряжённые устройства сохраняются.", "Закрыть")
 ]:
     p = root / lang / "boonory_airplay.xml"
     p.parent.mkdir(parents=True, exist_ok=True)

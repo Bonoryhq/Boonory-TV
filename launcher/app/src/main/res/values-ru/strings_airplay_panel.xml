@@ -1,7 +1,7 @@
 <resources>
     <string name="airplay_panel_title">AirPlay</string>
-    <string name="airplay_panel_setup">Установить компонент AirPlay</string>
-    <string name="airplay_panel_missing">Встроенный приёмник недоступен. Установите компонент AirPlay из соответствующего релиза Boonory TV.</string>
+    <string name="airplay_panel_setup">Установить / обновить AirPlay</string>
+    <string name="airplay_panel_missing">Установите или обновите подписанный приёмник из этого релиза Boonory TV для сохранения сопряжения.</string>
     <string name="airplay_panel_legacy">Открыть прежний приёмник</string>
     <string name="airplay_panel_downloading">Загрузка AirPlay…</string>
     <string name="airplay_panel_progress">Загрузка AirPlay: %1$d%%</string>
