@@ -114,6 +114,18 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/widgetsHomeChoice"
+            style="@style/SettingsRow"
+            android:layout_marginTop="18dp"
+            android:text="@string/widgets_home" />
+
+        <TextView
+            android:id="@+id/widgetsSleepChoice"
+            style="@style/SettingsRow"
+            android:layout_marginTop="10dp"
+            android:text="@string/widgets_sleep" />
+
+        <TextView
             android:id="@+id/wallpaperChoice"
             style="@style/SettingsRow"
             android:layout_marginTop="28dp" />

@@ -155,4 +155,11 @@
     <string name="clock_format_system">Системные</string>
     <string name="clock_format_12">12-часовой</string>
     <string name="clock_format_24">24-часовой</string>
+    <string name="widgets_home">Виджеты главного экрана</string>
+    <string name="widgets_sleep">Виджеты заставки</string>
+    <string name="widget_time">Часы</string>
+    <string name="widget_date">Дата</string>
+    <string name="widget_greeting">Приветствие</string>
+    <string name="widget_weather">Погода</string>
+    <string name="widgets_reset">Сбросить настройки</string>
 </resources>

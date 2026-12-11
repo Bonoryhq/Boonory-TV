@@ -158,4 +158,11 @@
     <string name="clock_format_system">System</string>
     <string name="clock_format_12">12-hour</string>
     <string name="clock_format_24">24-hour</string>
+    <string name="widgets_home">Home screen widgets</string>
+    <string name="widgets_sleep">Screensaver widgets</string>
+    <string name="widget_time">Clock</string>
+    <string name="widget_date">Date</string>
+    <string name="widget_greeting">Greeting</string>
+    <string name="widget_weather">Weather</string>
+    <string name="widgets_reset">Reset defaults</string>
 </resources>

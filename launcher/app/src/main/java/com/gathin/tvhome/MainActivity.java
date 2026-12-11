@@ -184,6 +184,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean advancedEffects;
     private TextView greeting;
     private View clockBlock;
+    private boolean homeTimeEnabled, homeDateEnabled, homeGreetingEnabled, homeWeatherEnabled;
     private View btnInputs;
     /** config show_inputs_pill: false keeps the Inputs pill hidden even when the TV has inputs. */
     private boolean showInputsPill = true;
@@ -556,9 +557,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         clockBlock = findViewById(R.id.leftBlock);
         clockRefresh = new ClockRefresh(clockBlock);
         greetingColor = greeting.getCurrentTextColor();
-        if (!cfg.showGreeting) greeting.setVisibility(View.GONE);
+        homeTimeEnabled = WidgetVisibility.HOME_TIME.enabled(this, cfg.showGreeting);
+        homeDateEnabled = WidgetVisibility.HOME_DATE.enabled(this, cfg.showGreeting);
+        homeGreetingEnabled = WidgetVisibility.HOME_GREETING.enabled(this, cfg.showGreeting);
+        homeWeatherEnabled = WidgetVisibility.HOME_WEATHER.enabled(this, cfg.showGreeting);
+        if (!homeGreetingEnabled && !homeWeatherEnabled) greeting.setVisibility(View.GONE);
         // Keep the other header layouts as designed: their extra lines change the block's centre.
-        if (!cfg.showGreeting && !cfg.dateBelowClock && !cfg.shamsiDate && !cfg.lunarDate
+        if (!homeGreetingEnabled && !homeWeatherEnabled && !cfg.dateBelowClock && !cfg.shamsiDate && !cfg.lunarDate
                 && !cfg.topMenu && !getResources().getBoolean(R.bool.rtl_menu_bar)) {
             centerCompactHeader();
         }
@@ -567,7 +572,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             ((TextView) findViewById(R.id.date)).setTextColor(Color.WHITE);
             findViewById(R.id.clockDivider).setBackgroundColor(Color.WHITE);
         }
-        if (getResources().getBoolean(R.bool.rtl_menu_bar)) {
+        if (homeTimeEnabled && getResources().getBoolean(R.bool.rtl_menu_bar)) {
             // Center Hebrew greetings over the numeric time, independent of a visible AM/PM label. The clock's row
             // is watched too: date_below_clock can move the whole row right under a wider date.
             View clock = findViewById(R.id.clock);
@@ -606,7 +611,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (lunar) lunarDate.setVisibility(View.VISIBLE);
         greetingName = cfg.greetingName;
         if (cfg.dateBelowClock) moveDateBelowClock();
-        if (cfg.dateBelowClock && cfg.iconOnlyButtons && !cfg.topMenu
+        if (homeTimeEnabled && cfg.dateBelowClock && cfg.iconOnlyButtons && !cfg.topMenu
                 && !getResources().getBoolean(R.bool.rtl_menu_bar)) {
             alignDateBelowIconsWithClock();
         }
@@ -617,6 +622,25 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             lunarDate.setTextSize(11f);
             date.setPadding(0, (int) (4 * density), 0, 0);
         }
+        if (!homeTimeEnabled) {
+            findViewById(R.id.clock).setVisibility(View.GONE);
+            findViewById(R.id.ampm).setVisibility(View.GONE);
+            if (getResources().getBoolean(R.bool.rtl_menu_bar)) {
+                ViewGroup.LayoutParams lp = greeting.getLayoutParams();
+                lp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                greeting.setLayoutParams(lp);
+                // Hebrew originally anchors controls to the bottom of the clock block. Keep
+                // Settings reachable even when every header widget is hidden.
+                View topButtons = findViewById(R.id.topButtons);
+                RelativeLayout.LayoutParams buttons = (RelativeLayout.LayoutParams) topButtons.getLayoutParams();
+                buttons.removeRule(RelativeLayout.ALIGN_BOTTOM);
+                buttons.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+                buttons.bottomMargin = 0;
+                topButtons.setLayoutParams(buttons);
+            }
+        }
+        if (!homeDateEnabled) ((View) findViewById(R.id.date).getParent()).setVisibility(View.GONE);
+        if (!homeTimeEnabled || !homeDateEnabled) findViewById(R.id.clockDivider).setVisibility(View.GONE);
         vpnApp = cfg.vpnApp;
         vpnPill = cfg.vpnPill && !cfg.topMenu;
         btnVpn = findViewById(R.id.btnVpn);
@@ -2824,8 +2848,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private String cachedWeather = "";
 
     private void refreshWeatherAsync() {
+        if (!homeWeatherEnabled) return;
         WeatherWidget.fetchAsync(this, (badgeText, widgetText) -> {
-            if (!badgeText.equals(cachedWeather)) {
+            if (!isDestroyed() && !badgeText.equals(cachedWeather)) {
                 cachedWeather = badgeText;
                 updateGreeting();
             }
@@ -2871,16 +2896,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         String festiveGreeting = festive ? festival.greetingText(getResources()) : "";
         if (!festiveGreeting.isEmpty()) {
-            greeting.setText(cachedWeather.isEmpty() ? festiveGreeting : festiveGreeting + "  ·  " + cachedWeather);
+            greeting.setText(headerGreeting(festiveGreeting));
             greeting.setTextColor(liftTowardsWhite(festival.accentColor(), 0.25f));
         } else {
             String base = greetingName.isEmpty() ? getString(res)
                     : getString(R.string.greeting_with_name, getString(res), greetingName);
-            greeting.setText(cachedWeather.isEmpty() ? base : base + "  ·  " + cachedWeather);
+            greeting.setText(headerGreeting(base));
             greeting.setTextColor(greetingColor);
         }
-        if (shamsi) shamsiDate.setText(Shamsi.today(getResources()));
-        if (lunar) lunarDate.setText(Lunar.today(getResources(), lunarOffset));
+        greeting.setVisibility((homeGreetingEnabled || (homeWeatherEnabled && !cachedWeather.isEmpty()))
+                ? View.VISIBLE : View.GONE);
+        if (shamsi && homeDateEnabled) shamsiDate.setText(Shamsi.today(getResources()));
+        if (lunar && homeDateEnabled) lunarDate.setText(Lunar.today(getResources(), lunarOffset));
+    }
+
+    private String headerGreeting(String greetingText) {
+        if (!homeGreetingEnabled) return homeWeatherEnabled ? cachedWeather : "";
+        return !homeWeatherEnabled || cachedWeather.isEmpty()
+                ? greetingText : greetingText + "  ·  " + cachedWeather;
     }
 
     // ---- race-weekend panel (a theme's race_calendar) -----------------------------------------------

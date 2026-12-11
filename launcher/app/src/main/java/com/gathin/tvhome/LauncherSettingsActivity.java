@@ -117,6 +117,8 @@ public final class LauncherSettingsActivity extends Activity {
                 refresh();
             });
         }
+        findViewById(R.id.widgetsHomeChoice).setOnClickListener(v -> showWidgets(false));
+        findViewById(R.id.widgetsSleepChoice).setOnClickListener(v -> showWidgets(true));
         // Mirror text alignment without globally opting the launcher into RTL. Numeric rows
         // still need explicit ordering in Android's no-supportsRtl compatibility mode.
         if (getResources().getBoolean(R.bool.rtl_menu_bar))
@@ -181,6 +183,37 @@ public final class LauncherSettingsActivity extends Activity {
         refresh();
         if (config.launcherSettingsButton) reorderChoice.requestFocus();
         else columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
+    }
+
+    private void showWidgets(boolean sleep) {
+        WidgetVisibility[] widgets = sleep ? WidgetVisibility.sleep() : WidgetVisibility.home();
+        int[] labels = sleep
+                ? new int[]{R.string.widget_time, R.string.widget_date, R.string.widget_weather}
+                : new int[]{R.string.widget_time, R.string.widget_date, R.string.widget_greeting, R.string.widget_weather};
+        boolean themeGreeting = sleep ? !getResources().getBoolean(R.bool.rtl_menu_bar) : Config.load(this).showGreeting;
+        CharSequence[] names = new CharSequence[widgets.length];
+        boolean[] checked = new boolean[widgets.length];
+        for (int i = 0; i < widgets.length; i++) {
+            names[i] = getString(labels[i]);
+            checked[i] = widgets[i].enabled(this, themeGreeting);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(sleep ? R.string.widgets_sleep : R.string.widgets_home)
+                .setMultiChoiceItems(names, checked, (dialog, which, enabled) -> checked[which] = enabled)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    SharedPreferences.Editor edit = WidgetVisibility.prefs(this).edit();
+                    for (int i = 0; i < widgets.length; i++) edit.putBoolean(widgets[i].key, checked[i]);
+                    edit.apply();
+                    changed();
+                })
+                .setNeutralButton(R.string.widgets_reset, (dialog, which) -> {
+                    SharedPreferences.Editor edit = WidgetVisibility.prefs(this).edit();
+                    for (WidgetVisibility widget : widgets) edit.remove(widget.key);
+                    edit.apply();
+                    changed();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void reverseRow(TextView[] views) {
