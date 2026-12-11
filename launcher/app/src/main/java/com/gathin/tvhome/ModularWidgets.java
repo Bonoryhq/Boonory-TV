@@ -64,8 +64,9 @@ final class ModularWidgets extends LinearLayout {
             text.setAlpha(appearance.opacity / 100f);
             float base = widget == WidgetVisibility.HOME_TIME ? 42 :
                     widget == WidgetVisibility.SLEEP_TIME ? 64 : 17;
-            int maximum = Math.max(9, Math.round(base * appearance.size / 100f * previewScale));
-            text.setAutoSizeTextTypeUniformWithConfiguration(8, maximum, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            int minimum = previewScale < 1 ? 4 : 8;
+            int maximum = Math.max(minimum + 1, Math.round(base * appearance.size / 100f * previewScale));
+            text.setAutoSizeTextTypeUniformWithConfiguration(minimum, maximum, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
             text.setGravity(appearance.position % 3 == 0 ? Gravity.LEFT :
                     appearance.position % 3 == 1 ? Gravity.CENTER_HORIZONTAL : Gravity.RIGHT);
             text.setGravity(text.getGravity() | (appearance.position < 3 ? Gravity.TOP : Gravity.BOTTOM));

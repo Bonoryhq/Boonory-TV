@@ -310,16 +310,21 @@ final class WidgetPanel {
                 .enabled(context, defaults) ? View.VISIBLE : View.GONE);
         FrameLayout.LayoutParams headerParams = (FrameLayout.LayoutParams) header.getLayoutParams();
         headerParams.gravity = (sleepScreen ? Gravity.BOTTOM : Gravity.TOP) | Gravity.START;
+        headerParams.topMargin = sleepScreen ? 0 : dp(24);
         header.setLayoutParams(headerParams);
         FrameLayout.LayoutParams weatherParams = (FrameLayout.LayoutParams) weather.getLayoutParams();
         weatherParams.gravity = (sleepScreen ? Gravity.BOTTOM : Gravity.TOP) | Gravity.END;
+        weatherParams.topMargin = dp(sleepScreen ? 12 : 32);
         weather.setLayoutParams(weatherParams);
         dock.setVisibility(sleepScreen ? View.GONE : View.VISIBLE);
         panelPreview.setVisibility(sleepScreen ? View.GONE : View.VISIBLE);
         StringBuilder bar = new StringBuilder();
-        String[] labelsButtons = buttonLabels();
+        String[] icons = {"HDMI", "◉", "VPN", "↕", "▦", "AirPlay", "●"};
+        boolean[] available = {config.showInputsPill && !config.topMenu, config.showNetworkPill && !config.topMenu,
+                config.vpnPill && !config.topMenu, config.reorderButton, config.libraryButton && config.appLibrary,
+                true, !config.topBarApps.isEmpty()};
         for (int i = 0; i < WidgetAppearance.BUTTONS.length; i++) {
-            if (WidgetAppearance.button(context, WidgetAppearance.BUTTONS[i])) bar.append(labelsButtons[i].substring(0, 1)).append("   ");
+            if (available[i] && WidgetAppearance.button(context, WidgetAppearance.BUTTONS[i])) bar.append(icons[i]).append("   ");
         }
         panelPreview.setText(bar.append("⚙").toString());
         boolean custom = WidgetAppearance.customized(context, sleepScreen);

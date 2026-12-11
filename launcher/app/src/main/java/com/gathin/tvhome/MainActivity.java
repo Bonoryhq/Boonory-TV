@@ -984,7 +984,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
         }
         if (festive) applyFestiveSkin((TextView) btnInputs, (TextView) btnSettings);
-        if (WidgetAppearance.customized(this, false)) setupModularHome();
+        if (WidgetAppearance.customized(this, false) && (homeTimeEnabled || homeDateEnabled
+                || homeGreetingEnabled || homeWeatherEnabled)) setupModularHome();
 
         // Hide the glass when focus leaves the tiles.
         // Taken off in onDestroy: recreate() keeps the window, and a listener left on it held every earlier Home.
@@ -1052,7 +1053,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean openInputsIfAsked(Intent intent) {
         if (intent == null || !ACTION_VIEW_INPUTS.equals(intent.getAction())) return false;
         setIntent(new Intent(Intent.ACTION_MAIN));
-        View anchor = topMenu ? findViewById(R.id.btnSettings) : btnInputs;
+        View anchor = topMenu || !WidgetAppearance.button(this, "inputs")
+                ? findViewById(R.id.btnSettings) : btnInputs;
         if (anchor.getVisibility() != View.VISIBLE) return true;
         if (anchor.isLaidOut()) {
             // Android 9 delivers a new intent to a paused activity with a brief resume and pause around it, and
@@ -3594,7 +3596,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // top_menu: the pill is gone, so the list hangs under the gear, growing inward from the right.
         // Read the switch, not the pill: show_inputs_pill=false hides the pill too, and there the list
         // keeps its usual place.
-        boolean underGear = topMenu;
+        boolean underGear = topMenu || !WidgetAppearance.button(this, "inputs");
         View anchor = findViewById(underGear ? R.id.btnSettings : R.id.btnInputs);
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
         LinearLayout rows = panel.findViewById(R.id.rows);
@@ -3909,6 +3911,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         addSettingsMenuRow(rows, popup, R.string.screen_mirroring,
                 () -> open(new Intent(this, ScreenMirroringActivity.class)));
+        if (showInputsMenuRow && !WidgetAppearance.button(this, "inputs"))
+            addSettingsMenuRow(rows, popup, R.string.inputs, this::showInputs);
         if (moduleCards) addSettingsMenuRow(rows, popup, R.string.module_cards, this::showModuleCards);
         if (dockRow) addSettingsMenuRow(rows, popup, R.string.dock_edit, this::startDockEdit);
         addSettingsMenuRow(rows, popup, R.string.reorder, this::toggleReorder);
