@@ -185,6 +185,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private TextView greeting;
     private View clockBlock;
     private boolean homeTimeEnabled, homeDateEnabled, homeGreetingEnabled, homeWeatherEnabled;
+    private ModularWidgets modularHome;
     private View btnInputs;
     /** config show_inputs_pill: false keeps the Inputs pill hidden even when the TV has inputs. */
     private boolean showInputsPill = true;
@@ -642,7 +643,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!homeDateEnabled) ((View) findViewById(R.id.date).getParent()).setVisibility(View.GONE);
         if (!homeTimeEnabled || !homeDateEnabled) findViewById(R.id.clockDivider).setVisibility(View.GONE);
         vpnApp = cfg.vpnApp;
-        vpnPill = cfg.vpnPill && !cfg.topMenu;
+        vpnPill = cfg.vpnPill && !cfg.topMenu && WidgetAppearance.button(this, "vpn");
         btnVpn = findViewById(R.id.btnVpn);
         moduleCards = cfg.moduleCards;
         hiddenApps = new HashSet<>(cfg.hiddenApps);
@@ -890,17 +891,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
         btnReorder = findViewById(R.id.btnReorder);
         btnReorder.setOnClickListener(v -> toggleReorder());
-        btnReorder.setVisibility(cfg.reorderButton ? View.VISIBLE : View.GONE);
-        if (!cfg.showNetworkPill) btnWifi.setVisibility(View.GONE);
-        showInputsPill = cfg.showInputsPill;
+        btnReorder.setVisibility(cfg.reorderButton && WidgetAppearance.button(this, "reorder") ? View.VISIBLE : View.GONE);
+        if (!cfg.showNetworkPill || !WidgetAppearance.button(this, "network")) btnWifi.setVisibility(View.GONE);
+        showInputsPill = cfg.showInputsPill && WidgetAppearance.button(this, "inputs");
         showInputsMenuRow = cfg.showInputsPill;
         btnLibraryTop = findViewById(R.id.btnLibraryTop);
         btnLibraryTop.setOnClickListener(v -> {
             onLibraryRequested();
             libraryFromTopBar = true;   // closing it goes back to this button, not to the pill after the last row
         });
-        btnLibraryTop.setVisibility(cfg.libraryButton && cfg.appLibrary ? View.VISIBLE : View.GONE);
-        addTopBarApps(cfg.topBarApps, cfg.launchActions);
+        btnLibraryTop.setVisibility(cfg.libraryButton && cfg.appLibrary && WidgetAppearance.button(this, "library") ? View.VISIBLE : View.GONE);
+        if (!WidgetAppearance.button(this, "airplay")) btnAirPlay.setVisibility(View.GONE);
+        if (WidgetAppearance.button(this, "apps")) addTopBarApps(cfg.topBarApps, cfg.launchActions);
         iconOnlyButtons = cfg.iconOnlyButtons;
         topMenu = cfg.topMenu;
         wifiIconOnly = iconOnlyButtons && cfg.wifiLabelWidth <= 0;
@@ -982,6 +984,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
         }
         if (festive) applyFestiveSkin((TextView) btnInputs, (TextView) btnSettings);
+        if (WidgetAppearance.customized(this, false)) setupModularHome();
 
         // Hide the glass when focus leaves the tiles.
         // Taken off in onDestroy: recreate() keeps the window, and a listener left on it held every earlier Home.
@@ -2837,12 +2840,47 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void updateClockVisibility() {
         boolean valid = System.currentTimeMillis() >= TIME_VALID_AFTER_MS;
         clockBlock.setVisibility(valid ? View.VISIBLE : View.INVISIBLE);
+        if (modularHome != null) modularHome.setVisibility(valid ? View.VISIBLE : View.INVISIBLE);
         handler.removeCallbacks(clockCheck);
         if (valid) {
             updateGreeting();
         } else {
             handler.postDelayed(clockCheck, 1_000L);
         }
+    }
+
+    private void setupModularHome() {
+        modularHome = new ModularWidgets(this, false, 1f);
+        modularHome.bind(WidgetVisibility.HOME_TIME, findViewById(R.id.clock), findViewById(R.id.ampm));
+        modularHome.bind(WidgetVisibility.HOME_DATE, findViewById(R.id.date), shamsiDate, lunarDate);
+        clockBlock.setAlpha(0f);
+        clockBlock.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, 1, Gravity.TOP);
+        root.addView(modularHome, root.indexOfChild(findViewById(R.id.glass)), params);
+        // Use only the space below the top bar and above the dock/hero. Do not move controls or steal focus.
+        View bar = findViewById(R.id.topButtons);
+        Runnable layout = () -> {
+            if (root.getHeight() == 0) return;
+            int[] origin = new int[2], barLocation = new int[2], gridLocation = new int[2];
+            root.getLocationInWindow(origin);
+            bar.getLocationInWindow(barLocation);
+            grid.getLocationInWindow(gridLocation);
+            int top = Math.max(0, barLocation[1] - origin[1] + bar.getHeight());
+            View headerContainer = (View) clockBlock.getParent();
+            int reserved = root.getHeight() * 42 / 100;
+            if (headerContainer.getMinimumHeight() != reserved) headerContainer.setMinimumHeight(reserved);
+            int bottom = Math.min(root.getHeight() * 48 / 100, gridLocation[1] - origin[1]);
+            int height = Math.max(1, bottom - top);
+            if (params.topMargin != top || params.height != height) {
+                params.topMargin = top;
+                params.height = height;
+                modularHome.setLayoutParams(params);
+            }
+        };
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> layout.run());
+        grid.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> layout.run());
+        bar.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> layout.run());
+        root.post(layout);
     }
 
     private String cachedWeather = "";
@@ -2897,13 +2935,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         String festiveGreeting = festive ? festival.greetingText(getResources()) : "";
         if (!festiveGreeting.isEmpty()) {
             greeting.setText(headerGreeting(festiveGreeting));
+            if (modularHome != null) modularHome.set(WidgetVisibility.HOME_GREETING, festiveGreeting);
             greeting.setTextColor(liftTowardsWhite(festival.accentColor(), 0.25f));
         } else {
             String base = greetingName.isEmpty() ? getString(res)
                     : getString(R.string.greeting_with_name, getString(res), greetingName);
             greeting.setText(headerGreeting(base));
+            if (modularHome != null) modularHome.set(WidgetVisibility.HOME_GREETING, base);
             greeting.setTextColor(greetingColor);
         }
+        if (modularHome != null) modularHome.set(WidgetVisibility.HOME_WEATHER, cachedWeather);
         greeting.setVisibility((homeGreetingEnabled || (homeWeatherEnabled && !cachedWeather.isEmpty()))
                 ? View.VISIBLE : View.GONE);
         if (shamsi && homeDateEnabled) shamsiDate.setText(Shamsi.today(getResources()));
