@@ -365,6 +365,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean appLibrarySelection;
     private boolean libraryOkOpens;
     private boolean libraryFocusPending;
+    private View centeredLibrary;
     private RecyclerView.OnScrollListener pendingFocusScroll;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -705,9 +706,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 return true;
             }
         });
-        ((GridLayoutManager) grid.getLayoutManager()).setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
-            @Override public int getSpanSize(int position) { return !singleRow && adapter != null && adapter.isLibraryAt(position) ? COLUMNS : 1; }
-        });
         grid.setHasFixedSize(true);
         grid.setItemAnimator(null);
         // Tiles that scroll out while reordering come back from the view cache without a rebind; set their
@@ -737,24 +735,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         adapter.setSavedOrder(Order.ranks(savedOrder, dockApps), Order.docked(savedOrder, dockApps));
         grid.setAdapter(adapter);
 
-        // tvOS layout: push the dock row towards the bottom of the screen, leaving room for
-        // rows_below_dock grid rows under it; the rest of the grid stays below until you press Down.
+        // Keep the dock at the bottom at rest. Additional rows are reached by scrolling.
         int rowsBelowDock = cfg.rowsBelowDock;
         grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             int h = b - t;
-            // Item height follows the tile size, which follows the columns and the rows that must fit (AppAdapter.tileWidthPx).
+            // Tile size follows the columns; only the plain grid fits rows vertically.
             int inner = (r - l) - grid.getPaddingLeft() - grid.getPaddingRight();
             int tileW = AppAdapter.tileWidthPx(inner, h, COLUMNS, rowsBelowDock, cfg.dockTitle, cfg.dockRow, density);
             int itemH = AppAdapter.itemHeightPx(AppAdapter.tileHeightPx(tileW), density);
             int dockRow = itemH + (int) (AppAdapter.DOCK_EXTRA_DP * density);   // item height plus DockDecoration offsets
-            int gridRows = itemH * rowsBelowDock;
-            // Keep the hero below the header when the library is enabled on a short screen,
-            // even when the theme requests an extra visible row below the dock.
-            int shelfClearance = cfg.appLibrary ? hero.getMeasuredHeight() + (int) (40 * density) : 0;
-            int want = Math.max(shelfClearance, h - dockRow - gridRows - (int) (AppAdapter.BOTTOM_ROOM_DP * density));
-            // Where the rows cannot fit even at the smallest tile (3 rows with the title on), the title keeps its
-            // room above the dock and the last rows run off the bottom instead of the title drawing over the clock.
-            if (MainActivity.this.dockRow && cfg.dockTitle && rowsBelowDock > 0) want = Math.max(want, (int) (AppAdapter.TITLE_ROOM_DP * density));
+            // Extra rows scroll into view; never spend the dock's resting space on them.
+            int bottomRoom = (int) ((centeredLibrary == null ? AppAdapter.BOTTOM_ROOM_DP : 8) * density);
+            int want = DockLayout.restingTop(h, dockRow, bottomRoom);
             // No dock to push down: the grid starts at the top, with room for the first row's zoom and glass.
             if (!MainActivity.this.dockRow) want = (int) (AppAdapter.TOP_ROOM_DP * density);
             // A single row never shows the names under its tiles (the title above the row names the app), so the
@@ -902,6 +894,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
         btnLibraryTop.setVisibility(cfg.libraryButton && cfg.appLibrary && WidgetAppearance.button(this, "library") ? View.VISIBLE : View.GONE);
         if (!WidgetAppearance.button(this, "airplay")) btnAirPlay.setVisibility(View.GONE);
+        setupCenteredLibrary(cfg, btnLibraryTop.getVisibility() == View.VISIBLE);
         if (WidgetAppearance.button(this, "apps")) addTopBarApps(cfg.topBarApps, cfg.launchActions);
         iconOnlyButtons = cfg.iconOnlyButtons;
         topMenu = cfg.topMenu;
@@ -1274,14 +1267,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     private void reloadApps(boolean animate, boolean rebuild, boolean entrance) {
         cancelPendingFocusScroll();
-        RecyclerView.ViewHolder footer = grid.findViewHolderForAdapterPosition(adapter.appCount());
-        final boolean restoreLibrary = adapter.isLibraryAt(adapter.appCount()) && footer != null
-                && footer.itemView.findViewById(R.id.btnLibrary) != null
-                && footer.itemView.findViewById(R.id.btnLibrary).hasFocus();
+        final boolean restoreLibrary = centeredLibrary != null && centeredLibrary.hasFocus();
         // Capture the app before rebinding can move focus and overwrite its key.
         final String returnKey = lastFocusedKey;
         final int returnSlot = lastFocused;
-        final boolean restoreFocus = appLibrary == null && (animate || grid.hasFocus());
+        final boolean restoreFocus = appLibrary == null && (animate || grid.hasFocus() || restoreLibrary);
         if (restoreFocus) {
             glassShown = false;
             glass.setAlpha(0f);
@@ -1299,7 +1289,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
 
         if (restoreFocus) {
-            // Keep a focused footer at the end even when the app count changes.
+            // Keep the fixed library action focused even when the app count changes.
             if (restoreLibrary) grid.post(this::focusLibrary);
             else restoreFocus();
         } else {
@@ -2558,14 +2548,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         int count = adapter.appCount();
         int target;
         if (singleRow) {
-            // One row: Up leaves for the top bar, Down has nowhere to go, and Left/Right walk the whole row,
+            // One row: Up leaves for the top bar, Down leads to the library, and Left/Right walk the whole row,
             // stopping at its two ends (the default focus search scrolls the row to the next tile).
-            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return false;
-            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) return true;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return focusSettingsFromGrid();
+            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (centeredLibrary != null) focusLibrary();
+                return true;
+            }
             boolean forward = rtlAppGrid ? keyCode == KeyEvent.KEYCODE_DPAD_LEFT : keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
             int last = adapter.focusablePosition(count - 1);
             if (forward && position >= last) {
-                if (adapter.isLibraryAt(count)) focusLibrary();
+                if (centeredLibrary != null) focusLibrary();
                 return true;
             }
             return !forward && position == 0;
@@ -2574,7 +2567,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // escapes up into the top bar. Mid-row moves fall through to the default focus search.
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
             boolean forward = rtlAppGrid ? keyCode == KeyEvent.KEYCODE_DPAD_LEFT : keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
-            if (forward && position == adapter.focusablePosition(count - 1) && adapter.isLibraryAt(count)) {
+            if (forward && position == adapter.focusablePosition(count - 1) && centeredLibrary != null) {
                 focusLibrary();
                 return true;
             }
@@ -2584,12 +2577,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     rtlAppGrid, keyCode == KeyEvent.KEYCODE_DPAD_LEFT);
         }
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-            if (position < COLUMNS) return false;          // dock row: let focus move to the top bar
+            if (position < COLUMNS) return focusSettingsFromGrid(); // explicit: never depend on offscreen focus search
             target = position - COLUMNS;
         } else {
             int lastRowStart = ((count - 1) / COLUMNS) * COLUMNS;
             if (position >= lastRowStart) {
-                if (adapter.isLibraryAt(count)) focusLibrary();
+                if (centeredLibrary != null) focusLibrary();
                 return true;
             }
             target = Math.min(position + COLUMNS, count - 1);
@@ -2740,48 +2733,50 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
+    /** The bottom action is outside the scrolling grid, centered in its own reserved strip. */
+    private void setupCenteredLibrary(Config cfg, boolean topVisible) {
+        if (!LibraryApps.showPill(cfg.appLibrary, topVisible, cfg.showLibraryPill)) return;
+        View row = getLayoutInflater().inflate(R.layout.row_app_library, root, false);
+        centeredLibrary = row.findViewById(R.id.btnLibrary);
+        centeredLibrary.setOnClickListener(v -> onLibraryRequested());
+        centeredLibrary.setOnFocusChangeListener((v, focused) -> { if (focused) onLibraryFocused(); });
+        centeredLibrary.setOnKeyListener((v, key, event) -> {
+            if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (key == KeyEvent.KEYCODE_DPAD_UP) {
+                onLibraryUp();
+                return true;
+            }
+            return key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT
+                    || key == KeyEvent.KEYCODE_DPAD_DOWN;
+        });
+        int height = Math.round(48 * density);
+        FrameLayout.LayoutParams rowParams = new FrameLayout.LayoutParams(-1, height, Gravity.BOTTOM);
+        root.addView(row, root.indexOfChild(findViewById(R.id.glass)), rowParams);
+        // Reserve only the pill's strip; don't use a scrolling footer which can drift to the far right.
+        View wrapper = (View) grid.getParent();
+        ViewGroup.MarginLayoutParams gridParams = (ViewGroup.MarginLayoutParams) wrapper.getLayoutParams();
+        gridParams.bottomMargin += height;
+        wrapper.setLayoutParams(gridParams);
+    }
+
+    private boolean focusSettingsFromGrid() {
+        cancelPendingFocusScroll();
+        View settings = findViewById(R.id.btnSettings);
+        return settings.requestFocus();
+    }
+
     @Override public void onLibraryUp() {
-        if (adapter.appCount() == 0) { firstTopButton().requestFocus(); return; }
-        int lastRow = ((adapter.appCount() - 1) / COLUMNS) * COLUMNS;
-        focusTile(Math.min(lastRow + lastFocused % COLUMNS, adapter.appCount() - 1));
+        if (adapter.appCount() == 0) { focusSettingsFromGrid(); return; }
+        focusTile(lastFocused);
     }
 
     private void focusLibrary() {
         cancelPendingFocusScroll();
-        int position = adapter.appCount();
-        if (!adapter.isLibraryAt(position)) return;
-        RecyclerView.ViewHolder holder = grid.findViewHolderForAdapterPosition(position);
-        if (holder != null) {
-            View button = holder.itemView.findViewById(R.id.btnLibrary);
-            Rect visible = new Rect();
-            if (button.getGlobalVisibleRect(visible) && visible.height() >= button.getHeight()) {
-                if (button.requestFocus()) libraryFocusPending = false;
-                return;
-            }
-        }
-        if (!animations) {
-            grid.scrollToPosition(position);
-            grid.post(() -> {
-                if (appLibrary != null || !hasWindowFocus()) return;
-                RecyclerView.ViewHolder footer = grid.findViewHolderForAdapterPosition(adapter.appCount());
-                if (footer != null && adapter.isLibraryAt(adapter.appCount())
-                        && footer.itemView.findViewById(R.id.btnLibrary).requestFocus()) libraryFocusPending = false;
-            });
-            return;
-        }
-        pendingFocusScroll = new RecyclerView.OnScrollListener() {
-            @Override public void onScrollStateChanged(@NonNull RecyclerView rv, int state) {
-                if (state != RecyclerView.SCROLL_STATE_IDLE) return;
-                rv.removeOnScrollListener(this);
-                if (pendingFocusScroll != this) return;
-                pendingFocusScroll = null;
-                RecyclerView.ViewHolder footer = rv.findViewHolderForAdapterPosition(position);
-                if (footer != null && footer.itemView.findViewById(R.id.btnLibrary).requestFocus())
-                    libraryFocusPending = false;
-            }
-        };
-        grid.addOnScrollListener(pendingFocusScroll);
-        grid.smoothScrollToPosition(position);
+        libraryFocusPending = false;
+        if (centeredLibrary != null && centeredLibrary.requestFocus()) return;
+        if (btnLibraryTop != null && btnLibraryTop.getVisibility() == View.VISIBLE
+                && btnLibraryTop.requestFocus()) return;
+        focusSettingsFromGrid();
     }
 
     private void cancelPendingFocusScroll() {
@@ -2796,8 +2791,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         libraryFocusPending = false;
         cancelPendingFocusScroll();
         if (adapter.appCount() == 0) {
-            if (adapter.isLibraryAt(0)) focusLibrary();
-            else firstTopButton().requestFocus();
+            if (centeredLibrary != null) focusLibrary();
+            else focusSettingsFromGrid();
             return;
         }
         final int pos = adapter.focusablePosition(Math.max(0, Math.min(position, adapter.appCount() - 1)));
