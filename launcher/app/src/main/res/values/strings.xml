@@ -165,4 +165,11 @@
     <string name="widget_greeting">Greeting</string>
     <string name="widget_weather">Weather</string>
     <string name="widgets_reset">Reset defaults</string>
+    <string name="widgets_tab">Widgets</string>
+    <string name="widgets_screen_home">Home screen</string>
+    <string name="widgets_screen_sleep">Screensaver</string>
+    <string name="widgets_preview">Layout preview · sample wallpaper</string>
+    <string name="widgets_auto_save">Changes are saved automatically</string>
+    <string name="widgets_preview_greeting">Welcome</string>
+    <string name="widgets_preview_weather">Weather</string>
 </resources>

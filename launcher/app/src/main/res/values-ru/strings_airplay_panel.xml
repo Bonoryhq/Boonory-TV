@@ -1,10 +1,8 @@
 <resources>
     <string name="airplay_panel_title">AirPlay</string>
-    <string name="airplay_panel_setup">Установить / обновить AirPlay</string>
-    <string name="airplay_panel_missing">Установите или обновите подписанный приёмник из этого релиза Boonory TV для сохранения сопряжения.</string>
-    <string name="airplay_panel_legacy">Открыть прежний приёмник</string>
-    <string name="airplay_panel_downloading">Загрузка AirPlay…</string>
-    <string name="airplay_panel_progress">Загрузка AirPlay: %1$d%%</string>
-    <string name="airplay_panel_confirm_install">Подтвердите установку в системном окне.</string>
-    <string name="airplay_panel_install_error">Не удалось установить подписанный компонент. Проверьте релиз и разрешение установки.</string>
+    <string name="airplay_built_in">Встроенный приёмник • запуск по запросу</string>
+    <string name="airplay_core_only">AirPlay не входит в эту отдельную сборку ядра.</string>
+    <string name="airplay_licenses">Лицензии открытого ПО</string>
+    <string name="airplay_full_license">Boonory TV Full распространяется по GNU GPL версии 3. Отдельный исходный код лаунчера сохраняет MIT и оригинальное авторство. AirPlay: android-airplay-server и UxPlay (GPL-3.0); FFmpeg (LGPL-2.1 или новее); libplist; OpenSSL; Oboe; AndroidX и другие библиотеки. Полные соответствующие исходники и тексты лицензий: github.com/Bonoryhq/Boonory-TV/releases (релиз вашей версии).</string>
+    <string name="airplay_core_license">Отдельное ядро Boonory TV: MIT; шрифт Outfit: SIL OFL 1.1. Исходники и лицензии: github.com/Bonoryhq/Boonory-TV.</string>
 </resources>

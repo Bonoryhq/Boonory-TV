@@ -1,78 +1,16 @@
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
-
 permissions:
   contents: read
-
 jobs:
   launcher:
-    name: Boonory TV build & tests
+    name: Boonory TV Full build & tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platforms;android-34 build-tools;34.0.0
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Unit tests and APK build
-        working-directory: launcher
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease -PHOME_KEY_SERVICE=1
-      - name: Print APK sizes
-        run: |
-          ls -lh launcher/app/build/outputs/apk/debug/app-debug.apk launcher/app/build/outputs/apk/release/app-release.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: boonory-tv-apks
-          path: |
-            launcher/app/build/outputs/apk/debug/app-debug.apk
-            launcher/app/build/outputs/apk/release/app-release.apk
-      - name: Build isolated physical-TV QA APK
-        run: |
-          mkdir -p "$RUNNER_TEMP/boonory-qa"
-          git archive HEAD launcher | tar -x -C "$RUNNER_TEMP/boonory-qa"
-          cd "$RUNNER_TEMP/boonory-qa/launcher"
-          # This copy must never register as HOME, intercept inputs/market links,
-          # repair system accessibility settings, or install production updates.
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-          p = "app/src/main/AndroidManifest.xml"
-          android = "http://schemas.android.com/apk/res/android"
-          ET.register_namespace("android", android)
-          ET.register_namespace("tools", "http://schemas.android.com/tools")
-          a = "{" + android + "}"
-          t = ET.parse(p)
-          root = t.getroot()
-          for permission in list(root.findall("uses-permission")):
-              if permission.get(a+"name") in ("android.permission.WRITE_SECURE_SETTINGS", "android.permission.REQUEST_INSTALL_PACKAGES"):
-                  root.remove(permission)
-          app = root.find("application")
-          app.set(a+"label", "Boonory TV QA")
-          for activity in app.findall("activity"):
-              for f in list(activity.findall("intent-filter")):
-                  activity.remove(f)
-          for component in list(app):
-              if component.tag in ("service", "receiver"):
-                  component.set(a+"enabled", "false")
-          t.write(p, encoding="utf-8", xml_declaration=True)
-          PY
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug -PlauncherApplicationId=com.gathin.tvhome.qa
-          mkdir -p "$GITHUB_WORKSPACE/qa-artifacts"
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/qa-artifacts/boonory-tv-qa.apk"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: boonory-tv-qa
-          path: qa-artifacts/boonory-tv-qa.apk
       - name: Fetch pinned AirPlay receiver
         uses: actions/checkout@v4
         with:
@@ -85,19 +23,29 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Build integrated AirPlay receiver
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-34 build-tools;34.0.0
+      - name: Build and test single APK
+        run: bash addons/airplay-receiver/build-full.sh airplay-upstream :app:assembleDebug
+      - name: Verify embedded APK
         run: |
-          set -euo pipefail
-          bash addons/airplay-receiver/build.sh airplay-upstream assembleDebug
-          mkdir -p airplay-artifacts
-          cp airplay-upstream/app/build/outputs/apk/debug/app-debug.apk airplay-artifacts/boonory-airplay-debug.apk
-          # Both debug APKs must use the same signing certificate for signature permission.
-          signer="$ANDROID_HOME/build-tools/34.0.0/apksigner"
-          cert() { "$signer" verify --print-certs "$1" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p'; }
-          launcher_cert="$(cert launcher/app/build/outputs/apk/debug/app-debug.apk)"
-          receiver_cert="$(cert airplay-artifacts/boonory-airplay-debug.apk)"
-          test -n "$launcher_cert" && test "$launcher_cert" = "$receiver_cert"
+          python3 addons/airplay-receiver/check-apk.py airplay-upstream/app/build/outputs/apk/debug/app-debug.apk
+          mkdir -p full-artifacts
+          cp airplay-upstream/app/build/outputs/apk/debug/app-debug.apk full-artifacts/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: boonory-airplay-debug
-          path: airplay-artifacts/boonory-airplay-debug.apk
+          name: boonory-tv-apks
+          path: full-artifacts/app-debug.apk
+      - name: Build isolated physical-TV QA APK
+        run: |
+          python3 addons/airplay-receiver/qa-full.py airplay-upstream
+          cd airplay-upstream
+          export GRADLE_USER_HOME="$RUNNER_TEMP/boonory-airplay-gradle"
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug
+          mkdir -p "$GITHUB_WORKSPACE/qa-artifacts"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/qa-artifacts/boonory-tv-qa.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boonory-tv-qa
+          path: qa-artifacts/boonory-tv-qa.apk

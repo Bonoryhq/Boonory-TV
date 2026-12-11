@@ -158,18 +158,6 @@ final class AppUpdater {
         downloadAndInstall(activity, info, activity.getPackageName(), "boonory-update", cb);
     }
 
-    /** Fetch the companion from the same versioned release; validate its package and our signing key. */
-    static void downloadAirPlay(Activity activity, DownloadCallback cb) {
-        String version = currentVersion(activity);
-        if (!version.matches("[0-9]+(?:\\.[0-9]+){1,2}")) {
-            MAIN.post(() -> cb.onDone(false));
-            return;
-        }
-        ReleaseInfo info = new ReleaseInfo(version, "",
-                "https://github.com/Bonoryhq/Boonory-TV/releases/download/v" + version + "/boonory-airplay.apk");
-        downloadAndInstall(activity, info, AirPlayPanelActivity.RECEIVER, "boonory-airplay", cb);
-    }
-
     private static void downloadAndInstall(Activity activity, ReleaseInfo info, String expectedPackage,
                                            String fileName, DownloadCallback cb) {
         if (!DOWNLOADING.compareAndSet(false, true)) {
@@ -253,8 +241,7 @@ final class AppUpdater {
             long installedCode = android.os.Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
             return candidateCode > installedCode && Arrays.equals(candidate.signatures, installed.signatures);
         } catch (PackageManager.NameNotFoundException absent) {
-            // Only a new, explicitly requested companion install is allowed.
-            return AirPlayPanelActivity.RECEIVER.equals(expectedPackage) && candidateCode > 0;
+            return false;
         }
     }
 

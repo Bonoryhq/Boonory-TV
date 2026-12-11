@@ -72,3 +72,17 @@ cd launcher
 
 Готовый APK появится по пути:
 `launcher/app/build/outputs/apk/debug/app-debug.apk`
+
+
+## Boonory TV Full — встроенный AirPlay и лицензии
+
+AirPlay включён в единый APK Full, отдельная установка не нужна.
+Объединённое приложение распространяется под [GNU GPLv3](LICENSE-FULL).
+Отдельные исходники лаунчера сохраняют [MIT](LICENSE) и исходные уведомления об авторстве.
+Используется FFmpeg (LGPL-2.1 или более поздняя версия).
+Полные соответствующие исходники публикуются рядом с [APK релиза](https://github.com/Bonoryhq/Boonory-TV/releases).
+См. [лицензии компонентов](addons/airplay-receiver/FULL-LICENSES.md) и
+[инструкцию сборки Full](addons/airplay-receiver/BUILD-FULL.md).
+Обычная Gradle-сборка в launcher — отдельное ядро без AirPlay.
+После перехода со старого приёмника требуется один новый PIN.
+Перед включением встроенного AirPlay остановите старый приёмник.

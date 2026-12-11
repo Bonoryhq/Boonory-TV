@@ -8,10 +8,10 @@
     <string name="mirror_receiver_missing">Receiver not found on this TV</string>
     <string name="mirror_cast_steps">Other senders: Google Home → Cast my screen, or Chrome → Cast → Cast screen.</string>
     <string name="mirror_receiver_settings">Receiver app settings</string>
-    <string name="mirror_airplay">Screen Mirroring (AirPlay) · iPhone / iPad</string>
-    <string name="mirror_airplay_steps">Open AirPlay Server on the TV, enable PIN authentication in its settings and start the receiver. On iPhone or iPad: Control Center → Screen Mirroring → TV name. Disconnect and stop the receiver when finished.</string>
+    <string name="mirror_airplay">Screen Mirroring (AirPlay) · Mac / iPhone / iPad</string>
+    <string name="mirror_airplay_steps">Open AirPlay on this TV. On Mac, iPhone or iPad choose Boonory TV in Screen Mirroring and enter the PIN once. Stop when finished.</string>
     <string name="mirror_airplay_project">Install AirPlay Server</string>
-    <string name="mirror_airplay_open">Open AirPlay Server</string>
+    <string name="mirror_airplay_open">Open AirPlay</string>
     <string name="mirror_limits">Smart View over Google Cast requires the Chromecast option in Labs on the phone. Native Miracast / Win+K is not implemented. An installed receiver does not guarantee discovery or playback. Protected content may be unavailable.</string>
     <string name="mirror_close">Back</string>
     <string name="mirror_smart_view">Smart View · Samsung Galaxy</string>
