@@ -71,31 +71,12 @@ app library) and **App info** where the firmware has that page. Add to dock asks
 swaps the app into it; Replace asks for the app instead, and the two swap places. Back goes a step back,
 and from the first step it leaves the menu. An empty dock place has no menu.
 
-**Boonory TV:** the house icon opens the side panel. Select **Widgets** between Wallpapers and Settings, then Home screen or Screensaver. The sample wallpaper preview updates immediately; switches save automatically, and Reset defaults affects only the selected screen. No additional download is needed.
+**Boonory TV:** the house icon opens **Settings** in the side panel, next to **Wallpapers** and **Widgets**. Press Down to enter Settings. Changes are saved immediately.
 
-The launcher's own page has these rows, top to bottom:
-
-- **Reorder apps**, only with `launcher_settings_button`, the same as the menu's.
-- **Apps per row** 4, 5, 6 or 7; **Rows below dock** 0 to 3, how many rows of tiles stay visible under the
-  dock band; **Dock band opacity** 100%, 70%, 50% or 30%. The last two only do anything while the dock is
-  its own row (`dock_row`, on by default).
-- **Clock**: **System** follows the TV's 12- or 24-hour setting; **12-hour** or **24-hour** sets the launcher's
-  clocks (Home and the clock screensaver) to that, whatever the TV uses (`clock_format` in a theme).
-- **Home screen widgets**: independently show or hide the clock, date, greeting, and weather.
-- **Screensaver widgets**: independently show or hide the clock, date, and weather. Switch all off for wallpaper only.
-  Widget choices are independent of wallpaper/theme settings; Reset defaults in the Widgets tab restores only that screen.
-- **Wallpaper**: one picture from the theme's collection (or its `wallpaper.jpg`), **None**, or **Theme
-  default**. A pick holds that picture and stops the rotation until you choose Theme default, press
-  Follow theme, or push the theme again.
-- **Animations** on or off, and **Advanced effects** (tile lift, icon zoom and smooth ambient-colour
-  transitions; they may use more memory) once animations are on.
-- **Open on start**, only with `open_on_start_choice`: Off, or an app that opens instead of Home the first
-  time Home comes up after the TV starts. Once per boot, so Home and Back still reach the launcher.
-- **Follow theme (reset on-TV choices)**, which clears every choice above. Pushing or resetting a theme
-  clears them too.
-- **Screen mirroring** opens the Google Cast and optional AirPlay receiver panel.
-- **Choose default home** opens Android's home picker, and **TV system settings** the TV's own settings
-  page.
+- **Dock:** **Dock Columns** 4, 5, 6 or 7; **Rows below dock** 0 to 3; **Dock band opacity** 100%, 70%, 50% or 30%. The extra rows scroll beneath the dock. The last two controls apply to a separate dock row (`dock_row`). To move an app, hold OK on its tile and choose **Move**, even if the theme hides the other tile actions.
+- **Wallpapers & Audio:** theme **Wallpaper** (selected picture, **None**, or **Theme default**), **18+ Content**, **Rotation**, **Order**, and **Video Sound**. A fixed theme picture overrides rotation until its choice is cleared.
+- **Home Screen:** **Animations**, **Advanced effects** (requires animations), **Clock Format**, **Weather City**, **Home screen widgets**, and **Screensaver widgets**. The Widgets tab previews each screen independently; hiding all screensaver widgets leaves just the wallpaper.
+- **System:** **Open on start** when enabled by the theme, **Choose default home**, **Screen mirroring**, **Boonory TV Update**, and **TV Settings (Android)**. **Follow theme (reset on-TV choices)** clears local dock, motion, theme wallpaper, clock-format, and startup overrides, not widgets, wallpaper packs or AirPlay settings.
 
 **Change the default home:** Launcher settings and the optional Default-home tile
 (`show_home_settings_shortcut`) open Android's home picker. Choose the original launcher to stop using

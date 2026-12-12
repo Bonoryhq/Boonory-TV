@@ -1,6 +1,11 @@
 package com.gathin.tvhome;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -33,6 +38,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +69,12 @@ public final class WallpaperHubActivity extends Activity {
     private enum Page { SCENES, WIDGETS, SETTINGS }
     private Page page = Page.SCENES;
     static final String EXTRA_WIDGET_SCREEN = "widget_screen";
+    private static final String EXTRA_SETTINGS = "open_launcher_settings";
+    private static final int[] DOCK_OPACITIES = {100, 70, 50, 30};
+
+    static Intent settingsIntent(Context context) {
+        return new Intent(context, WallpaperHubActivity.class).putExtra(EXTRA_SETTINGS, true);
+    }
     private View scenesPage;
     private View settingsPage;
 
@@ -242,6 +254,8 @@ public final class WallpaperHubActivity extends Activity {
             widgetPanel.selectScreen(getIntent().getBooleanExtra(EXTRA_WIDGET_SCREEN, false));
             switchTab(Page.WIDGETS);
             tabWidgets.requestFocus();
+        } else if (getIntent().getBooleanExtra(EXTRA_SETTINGS, false)) {
+            switchTab(Page.SETTINGS);
         } else {
             tabScenes.requestFocus();
         }
@@ -941,8 +955,20 @@ public final class WallpaperHubActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
         Config cfg = Config.load(this);
 
-        // Section 1: Wallpapers & Audio
-        settingsContainer.addView(makeSectionHeader(tr("ОБОИ И ЗВУК", "WALLPAPERS & AUDIO"), dp, false));
+        // Put dock controls first: the D-pad reaches them directly from the Settings tab.
+        settingsContainer.addView(makeSectionHeader(tr("ДОК", "DOCK"), dp, false));
+        addIntSetting(tr("Колонок в доке", "Dock Columns"), "columns",
+                new int[]{4, 5, 6, 7}, c -> c.columns, "", prefs, cfg, dp);
+        addIntSetting(getString(R.string.rows_below_dock_label), Config.ROWS_BELOW_DOCK_KEY,
+                new int[]{0, 1, 2, 3}, c -> c.rowsBelowDock, "", prefs, cfg, dp);
+        addIntSetting(getString(R.string.dock_opacity_label), Config.DOCK_OPACITY_KEY,
+                DOCK_OPACITIES, c -> c.dockOpacity, "%", prefs, cfg, dp);
+
+        // Wallpapers & Audio
+        settingsContainer.addView(makeSectionHeader(tr("ОБОИ И ЗВУК", "WALLPAPERS & AUDIO"), dp, true));
+        settingsContainer.addView(makeSettingRow(getString(R.string.wallpaper_label),
+                themeWallpaperValue(prefs), dp, val -> showThemeWallpaperPicker(prefs, val)));
+
 
         final boolean[] nsfw = {WallpaperPacks.isNsfwEnabled(this)};
         settingsContainer.addView(makeSettingRow(tr("Контент 18+", "18+ Content"), nsfw[0] ? tr("Вкл", "On") : tr("Выкл", "Off"), dp, val -> {
@@ -985,26 +1011,40 @@ public final class WallpaperHubActivity extends Activity {
         // Section 2: Home Screen
         settingsContainer.addView(makeSectionHeader(tr("ГЛАВНЫЙ ЭКРАН", "HOME SCREEN"), dp, true));
 
-        settingsContainer.addView(makeSettingRow(tr("Переставить приложения", "Reorder Apps"), tr("Док", "Dock"), dp, val -> {
-            setResult(RESULT_OK, new Intent().putExtra(LauncherSettingsActivity.EXTRA_REORDER, true));
-            finish();
-        }));
-
-        final int[] cols = {cfg.columns};
-        settingsContainer.addView(makeSettingRow(tr("Колонок в доке", "Dock Columns"), String.valueOf(cols[0]), dp, val -> {
-            cols[0] = cols[0] >= 7 ? 4 : cols[0] + 1;
-            prefs.edit().putInt("columns", cols[0]).apply();
+        final TextView[] advancedValue = {null};
+        settingsContainer.addView(makeSettingRow(tr("Анимации", "Animations"), onOff(cfg.animations), dp, val -> {
+            boolean enabled = !Config.load(this).animations;
+            SharedPreferences.Editor edit = prefs.edit().putBoolean("animations", enabled);
+            if (!enabled) edit.putBoolean("advanced_effects", false);
+            edit.apply();
             markLayoutChanged();
-            val.setText(cols[0] + "  ›");
+            setRowValue(val, onOff(enabled));
+            setRowValue(advancedValue[0], advancedEffectsValue());
         }));
-
-        final boolean[] anim = {cfg.animations};
-        settingsContainer.addView(makeSettingRow(tr("Анимации", "Animations"), anim[0] ? tr("Вкл", "On") : tr("Выкл", "Off"), dp, val -> {
-            anim[0] = !anim[0];
-            prefs.edit().putBoolean("animations", anim[0]).apply();
-            markLayoutChanged();
-            val.setText((anim[0] ? tr("Вкл", "On") : tr("Выкл", "Off")) + "  ›");
-        }));
+        LinearLayout advancedRow = makeSettingRow(getString(R.string.advanced_effects), advancedEffectsValue(), dp, val -> {
+            Config current = Config.load(this);
+            if (!current.animations) {
+                Toast.makeText(this, tr("Сначала включите анимации", "Turn on animations first"), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (current.advancedEffects) {
+                prefs.edit().putBoolean("advanced_effects", false).apply();
+                markLayoutChanged();
+                setRowValue(val, advancedEffectsValue());
+            } else {
+                new AlertDialog.Builder(this).setTitle(R.string.advanced_effects)
+                        .setMessage(R.string.advanced_effects_warning)
+                        .setPositiveButton(R.string.enable, (d, w) -> {
+                            if (!Config.load(this).animations) return;
+                            prefs.edit().putBoolean("advanced_effects", true).apply();
+                            markLayoutChanged();
+                            setRowValue(val, advancedEffectsValue());
+                        })
+                        .setNegativeButton(android.R.string.cancel, null).show();
+            }
+        });
+        advancedValue[0] = (TextView) advancedRow.getChildAt(1);
+        settingsContainer.addView(advancedRow);
 
         final String[] fmt = {cfg.clockFormat};
         settingsContainer.addView(makeSettingRow(tr("Формат времени", "Clock Format"), formatClock(fmt[0]), dp, val -> {
@@ -1018,11 +1058,22 @@ public final class WallpaperHubActivity extends Activity {
         settingsContainer.addView(makeSettingRow(tr("Город погоды", "Weather City"),
                 curCity.isEmpty() ? tr("Авто", "Auto") : curCity, dp, val -> showCityDialog(val)));
 
-        // Section 3: System
+        settingsContainer.addView(makeSettingRow(getString(R.string.widgets_home),
+                tr("Открыть", "Open"), dp, val -> showWidgetSettings(false)));
+        settingsContainer.addView(makeSettingRow(getString(R.string.widgets_sleep),
+                tr("Открыть", "Open"), dp, val -> showWidgetSettings(true)));
+
+        // System
         settingsContainer.addView(makeSectionHeader(tr("СИСТЕМА", "SYSTEM"), dp, true));
+        if (cfg.openOnStartChoice) {
+            settingsContainer.addView(makeSettingRow(getString(R.string.open_on_start_label),
+                    openOnStartLabel(prefs), dp, val -> showOpenOnStartPicker(prefs, val)));
+        }
+        settingsContainer.addView(makeSettingRow(getString(R.string.home_settings),
+                tr("Открыть", "Open"), dp, val -> openSettingsActivity(new Intent(this, HomeSettingsActivity.class))));
         settingsContainer.addView(makeSettingRow(getString(R.string.screen_mirroring),
                 tr("Открыть", "Open"), dp,
-                val -> startActivity(new Intent(this, ScreenMirroringActivity.class))));
+                val -> openSettingsActivity(new Intent(this, ScreenMirroringActivity.class))));
 
         final AppUpdater.ReleaseInfo[] pendingUpdate = {null};
         final TextView[] updateValRef = {null};
@@ -1057,9 +1108,174 @@ public final class WallpaperHubActivity extends Activity {
             }
         });
 
-        settingsContainer.addView(makeSettingRow(tr("Настройки ТВ (Android)", "TV Settings (Android)"), tr("Открыть", "Open"), dp, val -> {
-            try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) {}
+        settingsContainer.addView(makeSettingRow(tr("Настройки ТВ (Android)", "TV Settings (Android)"),
+                tr("Открыть", "Open"), dp, val -> openSettingsActivity(SystemSettings.intent(this, Settings.ACTION_SETTINGS))));
+        settingsContainer.addView(makeSettingRow(getString(R.string.follow_theme), "", dp, val -> {
+            if (!hasOnTvChoices(prefs)) return;
+            new AlertDialog.Builder(this).setTitle(R.string.follow_theme)
+                    .setMessage(R.string.follow_theme_hint)
+                    .setPositiveButton(android.R.string.ok, (d, w) -> {
+                        prefs.edit().remove("columns").remove(Config.ROWS_BELOW_DOCK_KEY).remove("animations")
+                                .remove("advanced_effects").remove(Config.WALLPAPER_CHOICE_KEY)
+                                .remove(Config.DOCK_OPACITY_KEY).remove(Config.CLOCK_FORMAT_KEY)
+                                .remove(OpenOnStart.KEY).apply();
+                        markLayoutChanged();
+                        buildSettingsTab();
+                        settingsContainer.getChildAt(settingsContainer.getChildCount() - 1).requestFocus();
+                    }).setNegativeButton(android.R.string.cancel, null).show();
         }));
+        linkSettingsFocus();
+    }
+
+    private void showWidgetSettings(boolean sleep) {
+        widgetPanel.selectScreen(sleep);
+        switchTab(Page.WIDGETS);
+    }
+
+    private String onOff(boolean enabled) {
+        return enabled ? tr("Вкл", "On") : tr("Выкл", "Off");
+    }
+
+    private String advancedEffectsValue() {
+        Config config = Config.load(this);
+        return config.animations ? onOff(config.advancedEffects)
+                : tr("Нужны анимации", "Requires animations");
+    }
+
+    private void setRowValue(TextView view, String value) {
+        view.setText(value + "  ›");
+    }
+
+    private void addIntSetting(String title, String key, int[] values,
+            java.util.function.ToIntFunction<Config> getter, String suffix, SharedPreferences prefs, Config config, float dp) {
+        settingsContainer.addView(makeSettingRow(title, getter.applyAsInt(config) + suffix, dp, val -> {
+            int current = getter.applyAsInt(Config.load(this));
+            String[] labels = new String[values.length];
+            int selected = -1;
+            for (int i = 0; i < values.length; i++) {
+                labels[i] = values[i] + suffix;
+                if (values[i] == current) selected = i;
+            }
+            new AlertDialog.Builder(this).setTitle(title)
+                    .setSingleChoiceItems(labels, selected, (dialog, index) -> {
+                        dialog.dismiss();
+                        if (current == values[index]) return;
+                        prefs.edit().putInt(key, values[index]).apply();
+                        markLayoutChanged();
+                        setRowValue(val, labels[index]);
+                    }).setNegativeButton(android.R.string.cancel, null).show();
+        }));
+    }
+
+    private void linkSettingsFocus() {
+        View previous = tabSettings;
+        for (int i = 0; i < settingsContainer.getChildCount(); i++) {
+            View row = settingsContainer.getChildAt(i);
+            if (!row.isFocusable()) continue;
+            row.setId(View.generateViewId());
+            previous.setNextFocusDownId(row.getId());
+            row.setNextFocusUpId(previous.getId());
+            previous = row;
+        }
+    }
+
+    private String themeWallpaperValue(SharedPreferences prefs) {
+        String current = prefs.getString(Config.WALLPAPER_CHOICE_KEY, null);
+        return "none".equals(current) ? getString(R.string.wallpaper_none)
+                : current != null ? current : getString(R.string.wallpaper_theme_default);
+    }
+
+    private void showThemeWallpaperPicker(SharedPreferences prefs, TextView value) {
+        File dir = Config.dir(this);
+        List<File> images = new ArrayList<>(WallpaperRotation.images(
+                dir == null ? null : new File(dir, "wallpapers")));
+        File single = dir == null ? null : new File(dir, Config.WALLPAPER_NAME);
+        if (single != null && single.isFile()) images.add(0, single);
+        String[] labels = new String[images.size() + 1];
+        String current = prefs.getString(Config.WALLPAPER_CHOICE_KEY, null);
+        int selected = "none".equals(current) ? images.size() : -1;
+        for (int i = 0; i < images.size(); i++) {
+            labels[i] = images.get(i).getName();
+            if (labels[i].equals(current)) selected = i;
+        }
+        labels[images.size()] = getString(R.string.wallpaper_none);
+        new AlertDialog.Builder(this).setTitle(R.string.wallpaper_label)
+                .setSingleChoiceItems(labels, selected, (d, i) -> {
+                    d.dismiss();
+                    prefs.edit().putString(Config.WALLPAPER_CHOICE_KEY,
+                            i == images.size() ? "none" : labels[i]).apply();
+                    markLayoutChanged();
+                    setRowValue(value, themeWallpaperValue(prefs));
+                })
+                .setNeutralButton(R.string.wallpaper_theme_default, (d, w) -> {
+                    prefs.edit().remove(Config.WALLPAPER_CHOICE_KEY).apply();
+                    markLayoutChanged();
+                    setRowValue(value, themeWallpaperValue(prefs));
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private boolean hasOnTvChoices(SharedPreferences prefs) {
+        return prefs.contains("columns") || prefs.contains(Config.ROWS_BELOW_DOCK_KEY)
+                || prefs.contains("animations") || prefs.contains("advanced_effects")
+                || prefs.contains(Config.WALLPAPER_CHOICE_KEY) || prefs.contains(Config.DOCK_OPACITY_KEY)
+                || prefs.contains(Config.CLOCK_FORMAT_KEY) || prefs.contains(OpenOnStart.KEY);
+    }
+
+    private void openSettingsActivity(Intent intent) {
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this, R.string.not_available, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Off, then every app with a TV entry point by name. Saved at once; it is read on the next boot. */
+    private void showOpenOnStartPicker(SharedPreferences prefs, TextView value) {
+        PackageManager pm = getPackageManager();
+        List<String[]> apps = new ArrayList<>();
+        Intent tv = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+        for (ResolveInfo r : pm.queryIntentActivities(tv, 0)) {
+            String pkg = r.activityInfo.packageName;
+            if (pkg.equals(getPackageName())) continue;
+            boolean seen = false;
+            for (String[] a : apps) seen |= a[1].equals(pkg);
+            if (!seen) apps.add(new String[]{r.loadLabel(pm).toString(), pkg});
+        }
+        Collections.sort(apps, (a, b) -> a[0].compareToIgnoreCase(b[0]));
+        String[] labels = new String[apps.size() + 1];
+        labels[0] = getString(R.string.off);
+        String current = prefs.getString(OpenOnStart.KEY, "");
+        int checked = 0;
+        for (int i = 0; i < apps.size(); i++) {
+            labels[i + 1] = apps.get(i)[0];
+            if (apps.get(i)[1].equals(current)) checked = i + 1;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.open_on_start_label)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    if (which == 0) prefs.edit().remove(OpenOnStart.KEY).apply();
+                    else {
+                        OpenOnStart.skipThisBoot(this);
+                        prefs.edit().putString(OpenOnStart.KEY, apps.get(which - 1)[1]).apply();
+                    }
+                    markLayoutChanged();
+                    setRowValue(value, openOnStartLabel(prefs));
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** The picked app's name, its package when it is gone, or Off. */
+    private String openOnStartLabel(SharedPreferences prefs) {
+        String pkg = prefs.getString(OpenOnStart.KEY, "");
+        if (pkg.isEmpty()) return getString(R.string.off);
+        try {
+            PackageManager pm = getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (PackageManager.NameNotFoundException e) {
+            return pkg;
+        }
     }
 
     private void showCityDialog(TextView valView) {
