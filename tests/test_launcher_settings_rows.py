@@ -47,3 +47,15 @@ class LauncherSettingsTest(unittest.TestCase):
         self.assertIn("linkSettingsFocus();", tab)
         self.assertIn("previous.setNextFocusDownId(row.getId());", hub)
         self.assertIn("row.setNextFocusUpId(previous.getId());", hub)
+
+    def test_widget_shortcuts_return_to_the_invoking_row(self):
+        for sleep in ("false", "true"):
+            self.assertIn(f"val -> showWidgetSettings({sleep}, (View) val.getParent())", tab)
+        shortcut = hub.split("private void showWidgetSettings(", 1)[1].split("private String onOff", 1)[0]
+        self.assertRegex(shortcut, r"switchTab\(Page.WIDGETS\);\s*widgetSettingsReturnRow = returnRow;")
+        self.assertIn("selector.requestFocus()", shortcut)
+        tab_switch = hub.split("private void switchTab(", 1)[1].split("private void togglePacksManager", 1)[0]
+        self.assertIn("widgetSettingsReturnRow = null;", tab_switch)
+        back = hub.split("public void onBackPressed()", 1)[1].split("private void markWallpaperChanged", 1)[0]
+        self.assertRegex(back, r"page == Page.WIDGETS && widgetSettingsReturnRow != null")
+        self.assertRegex(back, r"switchTab\(Page.SETTINGS\);\s*returnRow.requestFocus\(\);\s*return;")

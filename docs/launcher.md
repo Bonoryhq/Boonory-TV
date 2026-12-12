@@ -49,6 +49,9 @@ Themes set the same keys plus a background colour and a wallpaper.
 
 ## Launcher settings and the default home
 
+Opening Home or Sleep widgets from the Settings tab moves focus to the widget controls.
+Press **Back** to return to the same settings row. Opening Widgets directly keeps the usual Back behaviour.
+
 Click **Settings** for the TV's own settings. Hold OK on it for its menu:
 
 - **Launcher settings**. With `launcher_settings_button` a click opens those instead, and the menu

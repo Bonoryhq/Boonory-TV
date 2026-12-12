@@ -106,6 +106,7 @@ public final class WallpaperHubActivity extends Activity {
     private EditText newPackInput;
     private TextView btnCreatePackConfirm;
     private LinearLayout settingsContainer;
+    private View widgetSettingsReturnRow;
 
     private boolean showingPacksManager = false;
     private boolean layoutChanged = false;
@@ -318,6 +319,12 @@ public final class WallpaperHubActivity extends Activity {
             togglePacksManager(false);
             return;
         }
+        if (page == Page.WIDGETS && widgetSettingsReturnRow != null) {
+            View returnRow = widgetSettingsReturnRow;
+            switchTab(Page.SETTINGS);
+            returnRow.requestFocus();
+            return;
+        }
         super.onBackPressed();
     }
 
@@ -338,6 +345,8 @@ public final class WallpaperHubActivity extends Activity {
 
     private void switchTab(Page next) {
         if (page == next) return;
+        // A tab chosen explicitly is not a nested trip from Settings.
+        widgetSettingsReturnRow = null;
         if (showingPacksManager) togglePacksManager(false);
         page = next;
         scenesPage.setVisibility(next == Page.SCENES ? View.VISIBLE : View.GONE);
@@ -1059,9 +1068,9 @@ public final class WallpaperHubActivity extends Activity {
                 curCity.isEmpty() ? tr("Авто", "Auto") : curCity, dp, val -> showCityDialog(val)));
 
         settingsContainer.addView(makeSettingRow(getString(R.string.widgets_home),
-                tr("Открыть", "Open"), dp, val -> showWidgetSettings(false)));
+                tr("Открыть", "Open"), dp, val -> showWidgetSettings(false, (View) val.getParent())));
         settingsContainer.addView(makeSettingRow(getString(R.string.widgets_sleep),
-                tr("Открыть", "Open"), dp, val -> showWidgetSettings(true)));
+                tr("Открыть", "Open"), dp, val -> showWidgetSettings(true, (View) val.getParent())));
 
         // System
         settingsContainer.addView(makeSectionHeader(tr("СИСТЕМА", "SYSTEM"), dp, true));
@@ -1127,9 +1136,12 @@ public final class WallpaperHubActivity extends Activity {
         linkSettingsFocus();
     }
 
-    private void showWidgetSettings(boolean sleep) {
+    private void showWidgetSettings(boolean sleep, View returnRow) {
         widgetPanel.selectScreen(sleep);
         switchTab(Page.WIDGETS);
+        widgetSettingsReturnRow = returnRow;
+        View selector = widgetsPage.findViewById(widgetPanel.selectorId());
+        if (selector != null) selector.requestFocus();
     }
 
     private String onOff(boolean enabled) {
