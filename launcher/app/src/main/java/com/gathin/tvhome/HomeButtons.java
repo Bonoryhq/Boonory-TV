@@ -23,7 +23,8 @@ final class HomeButtons {
     private final Set<String> excluded = new HashSet<>();
     private final boolean allowGamepad;
     private final Set<Integer> codes = new HashSet<>(), scans = new HashSet<>();
-    private final Press<Intent> press = new Press<>();
+    private static final String HOLD = "hold:";
+    private final Press<Targets<Intent>> press = new Press<>();
 
     HomeButtons(Context context, Config cfg) {
         this.context = context;
@@ -98,9 +99,17 @@ final class HomeButtons {
         prefs.edit().putBoolean(ENABLED, enabled).apply();
     }
 
+    static String holdId(String id) { return HOLD + id; }
+
+    static String buttonId(String binding) {
+        return binding.startsWith(HOLD) ? binding.substring(HOLD.length()) : binding;
+    }
+
     Set<String> assignedIds() {
-        Set<String> ids = new HashSet<>(prefs.getAll().keySet());
-        ids.remove(ENABLED);
+        Set<String> ids = new HashSet<>();
+        for (String id : prefs.getAll().keySet()) {
+            if (!ENABLED.equals(id)) ids.add(buttonId(id));
+        }
         return ids;
     }
 
@@ -125,7 +134,34 @@ final class HomeButtons {
         if (!accepts(event)) return false;
         String id = id(event.getKeyCode(), event.getScanCode());
         return press.handle(event.getAction(), event.getDeviceId(), id, event.getRepeatCount(),
-                event.isCanceled(), () -> resolve(prefs.getString(id, null)), open);
+                event.isCanceled(), () -> {
+                    String hold = prefs.getString(holdId(id), null);
+                    return Targets.of(resolve(prefs.getString(id, null)), resolve(hold), hold != null);
+                }, targets -> {
+                    Intent target = targets.release(event.getEventTime() - event.getDownTime());
+                    if (target != null) open.accept(target);
+                });
+    }
+
+    static final class Targets<T> {
+        private final T tap, hold;
+        private final boolean holdAssigned;
+
+        private Targets(T tap, T hold, boolean holdAssigned) {
+            this.tap = tap;
+            this.hold = hold;
+            this.holdAssigned = holdAssigned;
+        }
+
+        static <T> Targets<T> of(T tap, T hold, boolean holdAssigned) {
+            return tap == null && hold == null ? null : new Targets<>(tap, hold, holdAssigned);
+        }
+
+        T release(long elapsedMs) {
+            // No hold binding: a slow tap still opens the original app. A removed hold app,
+            // however, must never silently open the tap app in its place.
+            return holdAssigned && elapsedMs >= RemoteKeys.HOLD_MS ? hold : tap;
+        }
     }
 
     /**

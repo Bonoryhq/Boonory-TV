@@ -50,6 +50,24 @@ public class HomeButtonsTest {
         assertEquals(HomeButtons.Check.ASSIGNED, HomeButtons.check(red, true, "tv.one", true, true));
     }
 
+    @Test public void actualReleasePicksOneAppAtTheHalfSecondBoundary() {
+        HomeButtons.Targets<String> routes = HomeButtons.Targets.of("tap", "hold", true);
+        assertEquals("tap", routes.release(499));
+        assertEquals("hold", routes.release(500));
+        assertEquals("hold", routes.release(2000));
+        assertEquals("tap", HomeButtons.Targets.of("tap", null, false).release(5000));
+    }
+
+    @Test public void onlyOneGestureOrMissingTargetNeverLaunchesTheWrongApp() {
+        assertNull(HomeButtons.Targets.of(null, null, true));
+        assertNull(HomeButtons.Targets.of(null, "hold", true).release(499));
+        assertEquals("hold", HomeButtons.Targets.of(null, "hold", true).release(500));
+        assertNull(HomeButtons.Targets.of("tap", null, true).release(500));
+        assertEquals("tap", HomeButtons.Targets.of("tap", null, true).release(499));
+        assertEquals("196:490", HomeButtons.buttonId("196:490"));
+        assertEquals("196:490", HomeButtons.buttonId(HomeButtons.holdId("196:490")));
+    }
+
     private final HomeButtons.Press<String> press = new HomeButtons.Press<>();
     private final List<String> opened = new ArrayList<>();
     private final String button = HomeButtons.id(196, 490);

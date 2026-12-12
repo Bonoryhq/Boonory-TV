@@ -64,6 +64,7 @@ final class HomeButtonDialog {
         Collections.sort(ids);
         List<String> rows = new ArrayList<>();
         rows.add(tr("＋  Назначить кнопку", "＋  Assign a button"));
+        rows.add(tr("＋  Назначить удержание", "＋  Assign a hold"));
         rows.add(tr("Проверить кнопку", "Test a button"));
         rows.add(buttons.enabled() ? tr("Приостановить все назначения", "Pause all shortcuts")
                 : tr("Включить все назначения", "Enable all shortcuts"));
@@ -73,9 +74,9 @@ final class HomeButtonDialog {
                 .setTitle(buttons.enabled() ? tr("Кнопки пульта · Главный экран", "Remote buttons · Home screen")
                         : tr("Кнопки пульта · На паузе", "Remote buttons · Paused"))
                 .setItems(rows.toArray(new String[0]), (d, index) -> {
-                    if (index == 0) capture();
-                    else if (index == 1) testButton();
-                    else if (index == 2) {
+                    if (index == 0 || index == 1) capture(index == 1);
+                    else if (index == 2) testButton();
+                    else if (index == 3) {
                         buttons.setEnabled(!buttons.enabled());
                         menu();
                     } else edit(ids.get(index - firstBinding));
@@ -95,28 +96,9 @@ final class HomeButtonDialog {
             boolean accepted = buttons.accepts(event);
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 String id = HomeButtons.id(code, event.getScanCode());
-                String pkg = buttons.prefs.getString(id, null);
-                String state;
-                switch (HomeButtons.check(code, accepted, pkg,
-                        pkg != null && buttons.resolve(pkg) != null, buttons.enabled())) {
-                    case PROTECTED:
-                        state = tr("Системная или неподдерживаемая кнопка", "System or unsupported button");
-                        break;
-                    case RESERVED:
-                        state = tr("Занята темой или настройками пульта", "Reserved by theme or remote settings");
-                        break;
-                    case FREE:
-                        state = tr("Свободна. Можно назначить приложение", "Available for an app");
-                        break;
-                    case UNAVAILABLE:
-                        state = tr("Назначенное приложение недоступно", "Assigned app unavailable");
-                        break;
-                    case PAUSED:
-                        state = tr("На паузе: ", "Paused: ") + labels.getOrDefault(pkg, pkg);
-                        break;
-                    default:
-                        state = tr("Назначено: ", "Assigned: ") + labels.getOrDefault(pkg, pkg);
-                }
+                String state = status(id, code, accepted);
+                if (accepted) state = tr("Короткое: ", "Tap: ") + state
+                        + "\n" + tr("Удержание: ", "Hold: ") + status(HomeButtons.holdId(id), code, true);
                 dialog.setMessage(tr("Код: ", "Key: ") + code + tr("   Скан: ", "   Scan: ") + event.getScanCode()
                         + "\n" + state + "\n\n" + tr("Нажмите другую кнопку или Назад для выхода.",
                                 "Try another button or press Back to exit."));
@@ -126,11 +108,36 @@ final class HomeButtonDialog {
         dialog.show();
     }
 
+    private String status(String id, int code, boolean accepted) {
+        String pkg = buttons.prefs.getString(id, null);
+        switch (HomeButtons.check(code, accepted, pkg,
+                pkg != null && buttons.resolve(pkg) != null, buttons.enabled())) {
+            case PROTECTED: return tr("Системная или неподдерживаемая кнопка", "System or unsupported button");
+            case RESERVED: return tr("Занята темой или настройками пульта", "Reserved by theme or remote settings");
+            case FREE: return tr("Не назначено", "Unassigned");
+            case UNAVAILABLE: return tr("Приложение недоступно", "App unavailable");
+            case PAUSED: return tr("На паузе: ", "Paused: ") + labels.getOrDefault(pkg, pkg);
+            default: return labels.getOrDefault(pkg, pkg);
+        }
+    }
+
+    private String targetLabel(String id) {
+        String pkg = buttons.prefs.getString(id, null);
+        if (pkg == null) return tr("Не назначено", "Unassigned");
+        return labels.getOrDefault(pkg, pkg + tr(" (недоступно)", " (unavailable)"));
+    }
+
     private String summary(String id) {
-        String pkg = buttons.prefs.getString(id, "");
-        String name = labels.get(pkg);
-        if (name == null) name = pkg + tr(" (недоступно)", " (unavailable)");
-        return buttonLabel(id) + "  →  " + name;
+        String hold = HomeButtons.holdId(id);
+        String tap = buttons.prefs.contains(id) ? targetLabel(id) : "—";
+        return buttonLabel(id) + "  →  " + tap
+                + (buttons.prefs.contains(hold) ? tr("  ·  удержание: ", "  ·  hold: ") + targetLabel(hold) : "");
+    }
+
+    private String bindingLabel(String id) {
+        String base = HomeButtons.buttonId(id);
+        return buttonLabel(base) + (base.equals(id) ? tr(" · Короткое", " · Tap")
+                : tr(" · Удержание 0,5 с", " · Hold 0.5 s"));
     }
 
     private String buttonLabel(String id) {
@@ -149,14 +156,15 @@ final class HomeButtonDialog {
         return buttons.available(code, scan) ? name : name + tr(" (занята)", " (reserved)");
     }
 
-    private void capture() {
+    private void capture(boolean hold) {
         if (labels.isEmpty()) {
             Toast.makeText(host, R.string.not_available, Toast.LENGTH_LONG).show();
             return;
         }
         HomeButtons.Press<String> press = new HomeButtons.Press<>();
         AlertDialog dialog = new AlertDialog.Builder(host)
-                .setTitle(tr("Нажмите кнопку на пульте", "Press a remote button"))
+                .setTitle(hold ? tr("Для удержания: нажмите кнопку", "Hold shortcut: press a button")
+                        : tr("Нажмите кнопку на пульте", "Press a remote button"))
                 .setMessage(tr("Например, цветную кнопку или цифру. Назначение работает только на главном экране. "
                                 + "Если телевизор не передаёт нажатие, попробуйте другую кнопку. Назад — отмена.",
                         "Try a colour or number key. Shortcuts work on Home only. "
@@ -176,8 +184,9 @@ final class HomeButtonDialog {
             return press.handle(event.getAction(), event.getDeviceId(), id, event.getRepeatCount(),
                     event.isCanceled(), () -> id, button -> {
                         d.dismiss();
-                        if (buttons.prefs.contains(button)) edit(button);
-                        else chooseApp(button);
+                        if (buttons.prefs.contains(button) || buttons.prefs.contains(HomeButtons.holdId(button))) {
+                            edit(button);
+                        } else chooseApp(hold ? HomeButtons.holdId(button) : button);
                     });
         });
         dialog.show();
@@ -189,21 +198,32 @@ final class HomeButtonDialog {
     private void edit(String id) {
         String[] parts = id.split(":");
         boolean taken = !buttons.available(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
-        String change = tr("Сменить приложение", "Change app");
-        String clear = tr("Снять назначение", "Unassign");
-        new AlertDialog.Builder(host).setTitle(summary(id))
-                .setItems(taken || labels.isEmpty() ? new String[]{clear} : new String[]{change, clear},
-                        (dialog, index) -> {
-                            if (!taken && !labels.isEmpty() && index == 0) chooseApp(id);
-                            else confirmClear(id);
-                        })
-                .setNegativeButton(android.R.string.cancel, null).show();
+        String hold = HomeButtons.holdId(id);
+        List<String> rows = new ArrayList<>();
+        rows.add(tr("Короткое  ·  ", "Tap  ·  ") + targetLabel(id));
+        rows.add(tr("Удержание 0,5 с  ·  ", "Hold 0.5 s  ·  ") + targetLabel(hold));
+        List<String> clear = new ArrayList<>();
+        if (buttons.prefs.contains(id)) {
+            rows.add(tr("Снять короткое нажатие", "Unassign tap"));
+            clear.add(id);
+        }
+        if (buttons.prefs.contains(hold)) {
+            rows.add(tr("Снять удержание", "Unassign hold"));
+            clear.add(hold);
+        }
+        new AlertDialog.Builder(host).setTitle(buttonLabel(id))
+                .setItems(rows.toArray(new String[0]), (dialog, index) -> {
+                    if (index >= 2) confirmClear(clear.get(index - 2));
+                    else if (taken || labels.isEmpty()) {
+                        Toast.makeText(host, R.string.not_available, Toast.LENGTH_SHORT).show();
+                    } else chooseApp(index == 0 ? id : hold);
+                }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private void confirmClear(String id) {
         AlertDialog confirm = new AlertDialog.Builder(host)
                 .setTitle(tr("Снять назначение?", "Unassign button?"))
-                .setMessage(summary(id))
+                .setMessage(bindingLabel(id) + "  →  " + targetLabel(id))
                 .setPositiveButton(tr("Снять", "Unassign"), (d, which) -> {
                     buttons.prefs.edit().remove(id).apply();
                     menu();
@@ -227,7 +247,7 @@ final class HomeButtonDialog {
             names[i] = duplicate ? name + " · " + packages.get(i) : name;
         }
         new AlertDialog.Builder(host)
-                .setTitle(buttonLabel(id) + tr(" · Выберите приложение", " · Choose an app"))
+                .setTitle(bindingLabel(id) + tr(" · Выберите приложение", " · Choose an app"))
                 .setSingleChoiceItems(names, packages.indexOf(buttons.prefs.getString(id, "")), (d, i) -> {
                     d.dismiss();
                     String pkg = packages.get(i);

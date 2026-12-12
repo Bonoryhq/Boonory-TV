@@ -132,7 +132,12 @@ Open **Settings → System → Remote buttons → Assign a button**. Press and r
 number or supported app key, then select an installed app. Select the saved row to change or
 unassign it. Back cancels without changing the existing binding.
 
-- **Test a button** shows the key and scan codes received, reservations and assignment status.
+- **Assign a hold** lets one key open a second app. Select a saved button to see both gestures
+  and change or remove either independently. A press lasting at least 500 ms selects the hold
+  app on release, never both. There is no timer delaying a tap. Without a hold binding a slow
+  press still opens the normal app. A hold-only binding does nothing on a short press. A missing
+  hold app never falls back to launching a different app.
+- **Test a button** shows the key and scan codes received, reservations and both assignments.
   It never launches a mapped app or saves anything. If no code appears the TV may be keeping
   the key. System controls retain their usual behaviour.
 - **Pause all shortcuts** disables Home shortcuts immediately without clearing them.
