@@ -489,12 +489,17 @@ final class RemoteKeys {
             }
             return;
         }
-        Intent open = ctx.getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
-        if (open == null) open = ctx.getPackageManager().getLaunchIntentForPackage(pkg);
+        Intent open = appIntent(ctx, pkg);
         if (open == null) return;
         try {
             ctx.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException | SecurityException ignored) {
         }
+    }
+
+    /** App-only lookup shared with on-screen bindings: no action words or arbitrary intents. */
+    static Intent appIntent(Context ctx, String pkg) {
+        Intent tv = ctx.getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+        return tv != null ? tv : ctx.getPackageManager().getLaunchIntentForPackage(pkg);
     }
 }

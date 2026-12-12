@@ -1074,6 +1074,9 @@ public final class WallpaperHubActivity extends Activity {
 
         // System
         settingsContainer.addView(makeSectionHeader(tr("СИСТЕМА", "SYSTEM"), dp, true));
+        settingsContainer.addView(makeSettingRow(tr("Кнопки пульта", "Remote buttons"),
+                tr("Настроить", "Configure"), dp,
+                val -> new HomeButtonDialog(this, cfg, isRu()).show(previewLoader)));
         if (cfg.openOnStartChoice) {
             settingsContainer.addView(makeSettingRow(getString(R.string.open_on_start_label),
                     openOnStartLabel(prefs), dp, val -> showOpenOnStartPicker(prefs, val)));

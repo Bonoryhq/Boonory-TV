@@ -459,6 +459,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     };
 
+    private HomeButtons homeButtons;
     private java.util.Map<Integer, String> homeAppKeys = java.util.Collections.emptyMap();
     /** clock_format, for the race panel's session times (the TextClocks take it in onCreate). */
     private String clockFormat = "system";
@@ -472,6 +473,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         SeedAssets.ensureSeeded(this);
         // config.xml, overlaid by config.json from a pushed theme (see Config and tools/theme.sh).
         Config cfg = Config.load(this);
+        homeButtons = new HomeButtons(this, cfg);
         homeAppKeys = RemoteKeys.parseAppKeys(cfg.appKeys);
         clockFormat = cfg.clockFormat;
         ClockFormat.apply(getWindow().getDecorView(), clockFormat);
@@ -1354,6 +1356,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onPause() {
         super.onPause();
         resumed = false;
+        homeButtons.cancel();
         inFront = false;
         // No UP reaches a paused Home, so a vendor-key hold it saw go down would still open its app later.
         // Only Home's own share is dropped: a key service that saw the same DOWN keeps its hold.
@@ -1426,6 +1429,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (libraryFocusPending && appLibrary == null) focusLibrary();
             showCardPrompt();
         } else {
+            if (homeButtons != null) homeButtons.cancel();
             cancelHoldOk();   // a dialog or another window took the remote while OK was held
         }
     }
@@ -1514,6 +1518,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (resumed && event.getKeyCode() >= 1000 && RemoteKeys.handle(this, event, homeAppKeys.get(event.getKeyCode()),
                 homeHoldAppKeys.get(event.getKeyCode()))) return true;
         if (handleSettingsKey(event)) return true;
+        if (homeButtons.dispatch(event, resumed && hasWindowFocus() && !reordering && !dockEditing
+                && appLibrary == null && openPopup == null && cardPrompt == null, this::open)) return true;
         if (holdOk(event)) return true;
         if (tileMenuEnabled && !reordering && openPopup == null && cardPrompt == null
                 && event.getKeyCode() == KeyEvent.KEYCODE_MENU) {

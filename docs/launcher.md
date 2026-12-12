@@ -126,6 +126,40 @@ tools/tv.py 'settings put secure screensaver_components com.gathin.tvhome/.Clock
 
 ## Remote keys
 
+### Assign an app with the remote
+
+Open **Settings → System → Remote buttons → Assign a button**. Press and release a colour,
+number or supported app key, then select an installed app. Select the saved row to change or
+unassign it. Back cancels without changing the existing binding.
+
+- **Assign a hold** lets one key open a second app. Select a saved button to see both gestures
+  and change or remove either independently. A press lasting at least 500 ms selects the hold
+  app on release, never both. There is no timer delaying a tap. Without a hold binding a slow
+  press still opens the normal app. A hold-only binding does nothing on a short press. A missing
+  hold app never falls back to launching a different app.
+- **Test a button** shows the key and scan codes received, reservations and both assignments.
+  It never launches a mapped app or saves anything. If no code appears the TV may be keeping
+  the key. System controls retain their usual behaviour.
+- **Pause all shortcuts** disables Home shortcuts immediately without clearing them.
+  **Enable all shortcuts** restores them, including after a restart.
+- Shortcuts fire **only on the focused Home screen**, not in other apps, the library, a popup,
+  a dialog or tile editing. No accessibility setup or new permissions are required.
+- The TV must deliver both the press and the release. Firmware may keep branded buttons.
+  Navigation, OK, Back, Home, volume, power, menu, settings and input are not assignable.
+  The launched app is resolved again on the next press; unavailable or excluded apps pass through.
+- A binding uses the Android key code **and** scan code. Two buttons with the same key code but
+  different scan codes can launch different apps. Identical pairs on different remotes share a
+  binding. The transient Android device ID is checked during a press, never stored.
+- Existing theme assignments and reserved keys take priority. This on-screen list is private to
+  the launcher and does **not** modify the optional helpers or `app_keys` described below.
+
+**TV check:** Assign two keys, reopen Home and test each. Hold one, then interrupt a press by
+leaving Home. Expect one launch on normal release and none on return. Reassign, restart and
+unassign. Check a removed app, a reserved key, library, editor and popup; all must keep normal
+behaviour. Verify that Settings remains reachable with the D-pad.
+
+### Optional theme and system helpers
+
 - An optional accessibility service keeps the remote's **Input** button working on Google TV
   (`INPUT_KEY_SERVICE=1` at install).
 - It can bring back other buttons only the stock launcher answered, such as the **YouTube** button
