@@ -60,18 +60,70 @@ final class HomeButtonDialog {
     }
 
     private void menu() {
-        List<String> ids = new ArrayList<>(buttons.prefs.getAll().keySet());
+        List<String> ids = new ArrayList<>(buttons.assignedIds());
         Collections.sort(ids);
         List<String> rows = new ArrayList<>();
         rows.add(tr("＋  Назначить кнопку", "＋  Assign a button"));
+        rows.add(tr("Проверить кнопку", "Test a button"));
+        rows.add(buttons.enabled() ? tr("Приостановить все назначения", "Pause all shortcuts")
+                : tr("Включить все назначения", "Enable all shortcuts"));
+        int firstBinding = rows.size();
         for (String id : ids) rows.add(summary(id));
         new AlertDialog.Builder(host)
-                .setTitle(tr("Кнопки пульта · Главный экран", "Remote buttons · Home screen"))
+                .setTitle(buttons.enabled() ? tr("Кнопки пульта · Главный экран", "Remote buttons · Home screen")
+                        : tr("Кнопки пульта · На паузе", "Remote buttons · Paused"))
                 .setItems(rows.toArray(new String[0]), (d, index) -> {
                     if (index == 0) capture();
-                    else edit(ids.get(index - 1));
+                    else if (index == 1) testButton();
+                    else if (index == 2) {
+                        buttons.setEnabled(!buttons.enabled());
+                        menu();
+                    } else edit(ids.get(index - firstBinding));
                 })
                 .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void testButton() {
+        AlertDialog dialog = new AlertDialog.Builder(host)
+                .setTitle(tr("Проверить кнопку", "Test a button"))
+                .setMessage(tr("Нажмите кнопку. Если код не появился, сигнал мог не дойти до лаунчера. "
+                                + "Попробуйте другую кнопку. Назад — выход.",
+                        "Press a button. If no code appears, the key may not reach the launcher. "
+                                + "Try another button. Back exits."))
+                .setNegativeButton(android.R.string.cancel, null).create();
+        dialog.setOnKeyListener((d, code, event) -> {
+            boolean accepted = buttons.accepts(event);
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                String id = HomeButtons.id(code, event.getScanCode());
+                String pkg = buttons.prefs.getString(id, null);
+                String state;
+                switch (HomeButtons.check(code, accepted, pkg,
+                        pkg != null && buttons.resolve(pkg) != null, buttons.enabled())) {
+                    case PROTECTED:
+                        state = tr("Системная или неподдерживаемая кнопка", "System or unsupported button");
+                        break;
+                    case RESERVED:
+                        state = tr("Занята темой или настройками пульта", "Reserved by theme or remote settings");
+                        break;
+                    case FREE:
+                        state = tr("Свободна. Можно назначить приложение", "Available for an app");
+                        break;
+                    case UNAVAILABLE:
+                        state = tr("Назначенное приложение недоступно", "Assigned app unavailable");
+                        break;
+                    case PAUSED:
+                        state = tr("На паузе: ", "Paused: ") + labels.getOrDefault(pkg, pkg);
+                        break;
+                    default:
+                        state = tr("Назначено: ", "Assigned: ") + labels.getOrDefault(pkg, pkg);
+                }
+                dialog.setMessage(tr("Код: ", "Key: ") + code + tr("   Скан: ", "   Scan: ") + event.getScanCode()
+                        + "\n" + state + "\n\n" + tr("Нажмите другую кнопку или Назад для выхода.",
+                                "Try another button or press Back to exit."));
+            }
+            return accepted; // Leave D-pad, Back, volume and other system buttons alone.
+        });
+        dialog.show();
     }
 
     private String summary(String id) {

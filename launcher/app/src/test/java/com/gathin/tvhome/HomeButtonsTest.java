@@ -40,6 +40,16 @@ public class HomeButtonsTest {
         assertNotEquals(HomeButtons.id(196, 0), HomeButtons.id(196, 490));
     }
 
+    @Test public void diagnosticsDistinguishReservedMissingAndPausedBindings() {
+        int red = KeyEvent.KEYCODE_PROG_RED;
+        assertEquals(HomeButtons.Check.PROTECTED, HomeButtons.check(KeyEvent.KEYCODE_BACK, false, null, false, true));
+        assertEquals(HomeButtons.Check.RESERVED, HomeButtons.check(red, false, "tv.one", true, true));
+        assertEquals(HomeButtons.Check.FREE, HomeButtons.check(red, true, null, false, true));
+        assertEquals(HomeButtons.Check.UNAVAILABLE, HomeButtons.check(red, true, "tv.one", false, true));
+        assertEquals(HomeButtons.Check.PAUSED, HomeButtons.check(red, true, "tv.one", true, false));
+        assertEquals(HomeButtons.Check.ASSIGNED, HomeButtons.check(red, true, "tv.one", true, true));
+    }
+
     private final HomeButtons.Press<String> press = new HomeButtons.Press<>();
     private final List<String> opened = new ArrayList<>();
     private final String button = HomeButtons.id(196, 490);

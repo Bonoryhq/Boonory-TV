@@ -132,6 +132,11 @@ Open **Settings → System → Remote buttons → Assign a button**. Press and r
 number or supported app key, then select an installed app. Select the saved row to change or
 unassign it. Back cancels without changing the existing binding.
 
+- **Test a button** shows the key and scan codes received, reservations and assignment status.
+  It never launches a mapped app or saves anything. If no code appears the TV may be keeping
+  the key. System controls retain their usual behaviour.
+- **Pause all shortcuts** disables Home shortcuts immediately without clearing them.
+  **Enable all shortcuts** restores them, including after a restart.
 - Shortcuts fire **only on the focused Home screen**, not in other apps, the library, a popup,
   a dialog or tile editing. No accessibility setup or new permissions are required.
 - The TV must deliver both the press and the release. Firmware may keep branded buttons.

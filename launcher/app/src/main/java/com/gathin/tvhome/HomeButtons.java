@@ -17,6 +17,7 @@ import java.util.function.Supplier;
  */
 final class HomeButtons {
     private static final String FILE = "home_remote_buttons";
+    private static final String ENABLED = "enabled";
     final SharedPreferences prefs;
     private final Context context;
     private final Set<String> excluded = new HashSet<>();
@@ -90,10 +91,34 @@ final class HomeButtons {
         }
     }
 
+    boolean enabled() { return prefs.getBoolean(ENABLED, true); }
+
+    void setEnabled(boolean enabled) {
+        cancel();
+        prefs.edit().putBoolean(ENABLED, enabled).apply();
+    }
+
+    Set<String> assignedIds() {
+        Set<String> ids = new HashSet<>(prefs.getAll().keySet());
+        ids.remove(ENABLED);
+        return ids;
+    }
+
+    enum Check { PROTECTED, RESERVED, FREE, UNAVAILABLE, PAUSED, ASSIGNED }
+
+    // Diagnostic mode must never dispatch a key, write a binding or start an activity.
+    static Check check(int code, boolean accepted, String pkg, boolean launchable, boolean enabled) {
+        if (!supported(code)) return Check.PROTECTED;
+        if (!accepted) return Check.RESERVED;
+        if (pkg == null) return Check.FREE;
+        if (!launchable) return Check.UNAVAILABLE;
+        return enabled ? Check.ASSIGNED : Check.PAUSED;
+    }
+
     void cancel() { press.cancel(); }
 
     boolean dispatch(KeyEvent event, boolean active, Consumer<Intent> open) {
-        if (!active) {
+        if (!active || !enabled()) {
             cancel();
             return false;
         }
