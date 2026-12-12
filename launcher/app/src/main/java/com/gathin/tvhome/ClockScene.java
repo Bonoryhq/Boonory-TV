@@ -50,6 +50,7 @@ final class ClockScene {
     private final TextView weather;
     private final View time, date, scrim;
     private int visibilityGeneration;
+    private ModularWidgets modularSleep;
     private final LiveVideoLayer videoLayer;
     private final KenBurnsMotion motion = new KenBurnsMotion();
     private final ClockRefresh clockRefresh;
@@ -118,7 +119,22 @@ final class ClockScene {
         date.setVisibility(showDate ? View.VISIBLE : View.GONE);
         if (scrim != null) scrim.setVisibility(showTime || showDate || showWeather ? View.VISIBLE : View.GONE);
         if (weather != null) weather.setVisibility(View.GONE);
-        content.setAlpha(1f);
+        boolean custom = WidgetAppearance.customized(ctx, true);
+        content.setAlpha(custom ? 0f : 1f);
+        if (weather != null) weather.setAlpha(custom ? 0f : 1f);
+        if (modularSleep != null) modularSleep.setVisibility(custom ? View.VISIBLE : View.GONE);
+        if (custom && modularSleep == null) {
+            modularSleep = new ModularWidgets(ctx, true, 1f);
+            ((FrameLayout) content.getParent()).addView(modularSleep, new FrameLayout.LayoutParams(-1, -1));
+            ViewGroup timeRow = (ViewGroup) time;
+            modularSleep.bind(WidgetVisibility.SLEEP_TIME, (TextView) timeRow.getChildAt(0), (TextView) timeRow.getChildAt(1));
+            modularSleep.bind(WidgetVisibility.SLEEP_DATE, (TextView) date);
+        }
+        if (custom) {
+            modularSleep.refresh();
+            modularSleep.set(WidgetVisibility.SLEEP_WEATHER, "");
+            modularSleep.bringToFront();
+        }
         content.bringToFront();
         if (weather != null) weather.bringToFront();
         handler.removeCallbacks(tick);
@@ -131,6 +147,7 @@ final class ClockScene {
                 if (visibilityGeneration == visibility && !widget.isEmpty()) {
                     weather.setText(widget);
                     weather.setVisibility(View.VISIBLE);
+                    if (modularSleep != null) modularSleep.set(WidgetVisibility.SLEEP_WEATHER, widget);
                 }
             });
         }

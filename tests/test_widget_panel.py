@@ -21,7 +21,9 @@ class WidgetPanelTest(unittest.TestCase):
         panel = (JAVA / "WidgetPanel.java").read_text()
         self.assertIn("WidgetVisibility.sleep() : WidgetVisibility.home()", panel)
         self.assertIn("WidgetVisibility.prefs(context).edit().putBoolean(widget.key, checked).apply()", panel)
-        self.assertIn("for (WidgetVisibility widget : current) edit.remove(widget.key)", panel)
+        reset = panel.split("reset.setOnClickListener", 1)[1].split("LinearLayout.LayoutParams resetParams", 1)[0]
+        self.assertRegex(reset, r"for \(WidgetVisibility widget : current\)\s*\{\s*edit\.remove\(widget\.key\);\s*WidgetAppearance\.reset\(edit, widget\);")
+        self.assertIn("if (!sleepScreen)", reset)
         self.assertNotIn("WeatherWidget.fetchAsync", panel)
         self.assertNotIn("LiveVideoLayer", panel)
 

@@ -1,6 +1,9 @@
 package com.gathin.tvhome;
 
 import android.content.Context;
+import android.app.AlertDialog;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -35,6 +38,11 @@ final class WidgetPanel {
     private final TextClock time, date;
     private final TextView greeting, weather;
     private final List<Switch> switches = new ArrayList<>();
+    private final List<View> focusRows = new ArrayList<>();
+    private final List<Switch> buttonSwitches = new ArrayList<>();
+    private final TextView panelPreview;
+    private ModularWidgets customPreview;
+    private boolean previewSleep;
     private boolean sleepScreen, refreshing, imageLoaded;
     private WidgetVisibility[] current;
 
@@ -73,7 +81,11 @@ final class WidgetPanel {
         reset.setBackground(focusBackground(0x18FFFFFF));
         reset.setOnClickListener(v -> {
             SharedPreferences.Editor edit = WidgetVisibility.prefs(context).edit();
-            for (WidgetVisibility widget : current) edit.remove(widget.key);
+            for (WidgetVisibility widget : current) {
+                edit.remove(widget.key);
+                WidgetAppearance.reset(edit, widget);
+            }
+            if (!sleepScreen) for (String name : WidgetAppearance.BUTTONS) edit.remove(WidgetAppearance.buttonKey(name));
             edit.apply();
             refreshSwitches();
             changed.run();
@@ -148,6 +160,17 @@ final class WidgetPanel {
             tileParams.setMargins(dp(3), 0, dp(3), 0);
             dock.addView(tile, tileParams);
         }
+        panelPreview = label("", 10, Color.WHITE);
+        panelPreview.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        panelPreview.setPadding(dp(5), 0, dp(5), 0);
+        card.addView(panelPreview, new FrameLayout.LayoutParams(-1, dp(24), Gravity.TOP));
+        TextWatcher previewClock = new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) { updatePreviewClock(); }
+            public void afterTextChanged(Editable e) {}
+        };
+        time.addTextChangedListener(previewClock);
+        date.addTextChangedListener(previewClock);
         selectScreen(false);
     }
 
@@ -178,6 +201,8 @@ final class WidgetPanel {
                 : new int[]{R.string.widget_time, R.string.widget_date, R.string.widget_greeting, R.string.widget_weather};
         rows.removeAllViews();
         switches.clear();
+        focusRows.clear();
+        buttonSwitches.clear();
         for (int i = 0; i < current.length; i++) {
             WidgetVisibility widget = current[i];
             Switch choice = new Switch(context);
@@ -207,15 +232,53 @@ final class WidgetPanel {
             params.bottomMargin = dp(6);
             rows.addView(choice, params);
             switches.add(choice);
+            focusRows.add(choice);
+            TextView appearance = action(tr("Расположение, размер, прозрачность", "Position, size, opacity"));
+            appearance.setContentDescription(context.getString(labels[i]) + ": " + appearance.getText());
+            appearance.setOnClickListener(v -> editAppearance(widget, choice.getText().toString()));
+            rows.addView(appearance, new LinearLayout.LayoutParams(-1, dp(38)));
+            focusRows.add(appearance);
+        }
+        if (!sleepScreen) {
+            TextView section = label(tr("Кнопки верхней панели", "Top bar buttons"), 17, Color.WHITE);
+            section.setPadding(0, dp(12), 0, 0);
+            rows.addView(section, new LinearLayout.LayoutParams(-1, dp(40)));
+            String[] labelsButtons = buttonLabels();
+            for (int i = 0; i < WidgetAppearance.BUTTONS.length; i++) {
+                String name = WidgetAppearance.BUTTONS[i];
+                Switch toggle = new Switch(context);
+                toggle.setId(View.generateViewId());
+                toggle.setText(labelsButtons[i]);
+                toggle.setTextColor(Color.WHITE);
+                toggle.setTextSize(16);
+                toggle.setPadding(dp(14), 0, dp(14), 0);
+                toggle.setFocusable(true);
+                toggle.setFocusableInTouchMode(true);
+                toggle.setBackground(focusBackground(0x15FFFFFF));
+                toggle.setChecked(WidgetAppearance.button(context, name));
+                toggle.setOnCheckedChangeListener((button, checked) -> {
+                    if (refreshing) return;
+                    WidgetVisibility.prefs(context).edit().putBoolean(WidgetAppearance.buttonKey(name), checked).apply();
+                    changed.run();
+                    renderPreview();
+                });
+                rows.addView(toggle, new LinearLayout.LayoutParams(-1, dp(46)));
+                focusRows.add(toggle);
+                buttonSwitches.add(toggle);
+            }
+            TextView note = label(tr("Настройки всегда доступны", "Settings always remains available"), 12, 0xBFFFFFFF);
+            rows.addView(note, new LinearLayout.LayoutParams(-1, -2));
         }
         home.setNextFocusDownId(switches.get(0).getId());
         sleep.setNextFocusDownId(switches.get(0).getId());
-        for (int i = 0; i < switches.size(); i++) {
-            Switch choice = switches.get(i);
-            choice.setNextFocusUpId(i == 0 ? (sleepScreen ? sleep : home).getId() : switches.get(i-1).getId());
-            choice.setNextFocusDownId(i == switches.size()-1 ? reset.getId() : switches.get(i+1).getId());
+        for (int i = 0; i < focusRows.size(); i++) {
+            View choice = focusRows.get(i);
+            choice.setNextFocusUpId(i == 0 ? (sleepScreen ? sleep : home).getId() : focusRows.get(i-1).getId());
+            choice.setNextFocusDownId(i == focusRows.size()-1 ? reset.getId() : focusRows.get(i+1).getId());
+            choice.setNextFocusLeftId(choice.getId());
+            choice.setNextFocusRightId(choice.getId());
         }
-        reset.setNextFocusUpId(switches.get(switches.size()-1).getId());
+        reset.setNextFocusUpId(focusRows.get(focusRows.size()-1).getId());
         styleSegments();
         renderPreview();
     }
@@ -228,6 +291,7 @@ final class WidgetPanel {
         refreshing = true;
         boolean defaults = defaultGreeting();
         for (int i = 0; i < switches.size(); i++) switches.get(i).setChecked(current[i].enabled(context, defaults));
+        for (int i = 0; i < buttonSwitches.size(); i++) buttonSwitches.get(i).setChecked(WidgetAppearance.button(context, WidgetAppearance.BUTTONS[i]));
         refreshing = false;
     }
 
@@ -246,14 +310,115 @@ final class WidgetPanel {
                 .enabled(context, defaults) ? View.VISIBLE : View.GONE);
         FrameLayout.LayoutParams headerParams = (FrameLayout.LayoutParams) header.getLayoutParams();
         headerParams.gravity = (sleepScreen ? Gravity.BOTTOM : Gravity.TOP) | Gravity.START;
+        headerParams.topMargin = sleepScreen ? 0 : dp(24);
         header.setLayoutParams(headerParams);
         FrameLayout.LayoutParams weatherParams = (FrameLayout.LayoutParams) weather.getLayoutParams();
         weatherParams.gravity = (sleepScreen ? Gravity.BOTTOM : Gravity.TOP) | Gravity.END;
+        weatherParams.topMargin = dp(sleepScreen ? 12 : 32);
         weather.setLayoutParams(weatherParams);
         dock.setVisibility(sleepScreen ? View.GONE : View.VISIBLE);
+        panelPreview.setVisibility(sleepScreen ? View.GONE : View.VISIBLE);
+        StringBuilder bar = new StringBuilder();
+        String[] icons = {"HDMI", "◉", "VPN", "↕", "▦", "AirPlay", "●"};
+        boolean[] available = {config.showInputsPill && !config.topMenu, config.showNetworkPill && !config.topMenu,
+                config.vpnPill && !config.topMenu, config.reorderButton, config.libraryButton && config.appLibrary,
+                true, !config.topBarApps.isEmpty()};
+        for (int i = 0; i < WidgetAppearance.BUTTONS.length; i++) {
+            if (available[i] && WidgetAppearance.button(context, WidgetAppearance.BUTTONS[i])) bar.append(icons[i]).append("   ");
+        }
+        panelPreview.setText(bar.append("⚙").toString());
+        boolean custom = WidgetAppearance.customized(context, sleepScreen);
+        header.setAlpha(custom ? 0f : 1f);
+        weather.setAlpha(custom ? 0f : 1f);
+        if (customPreview != null && previewSleep != sleepScreen) {
+            card.removeView(customPreview);
+            customPreview = null;
+        }
+        if (custom && customPreview == null) {
+            previewSleep = sleepScreen;
+            customPreview = new ModularWidgets(context, sleepScreen, 0.48f);
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, sleepScreen ? -1 : dp(116), Gravity.TOP);
+            if (!sleepScreen) params.topMargin = dp(25);
+            card.addView(customPreview, params);
+        }
+        if (customPreview != null) {
+            customPreview.setVisibility(custom ? View.VISIBLE : View.GONE);
+            customPreview.refresh();
+            customPreview.set(sleepScreen ? WidgetVisibility.SLEEP_TIME : WidgetVisibility.HOME_TIME, time.getText());
+            customPreview.set(sleepScreen ? WidgetVisibility.SLEEP_DATE : WidgetVisibility.HOME_DATE, date.getText());
+            customPreview.set(WidgetVisibility.HOME_GREETING, greeting.getText());
+            customPreview.set(sleepScreen ? WidgetVisibility.SLEEP_WEATHER : WidgetVisibility.HOME_WEATHER, weather.getText());
+        }
         boolean overlays = time.getVisibility() == View.VISIBLE || date.getVisibility() == View.VISIBLE
                 || greeting.getVisibility() == View.VISIBLE || weather.getVisibility() == View.VISIBLE;
         scrim.setVisibility(overlays || !sleepScreen ? View.VISIBLE : View.GONE);
+    }
+
+    private void updatePreviewClock() {
+        if (customPreview == null || previewSleep != sleepScreen) return;
+        customPreview.set(sleepScreen ? WidgetVisibility.SLEEP_TIME : WidgetVisibility.HOME_TIME, time.getText());
+        customPreview.set(sleepScreen ? WidgetVisibility.SLEEP_DATE : WidgetVisibility.HOME_DATE, date.getText());
+    }
+
+    private String tr(String russian, String english) {
+        return "ru".equals(context.getResources().getConfiguration().getLocales().get(0).getLanguage()) ? russian : english;
+    }
+
+    private String[] buttonLabels() {
+        return new String[]{tr("Входы", "Inputs"), tr("Сеть", "Network"), "VPN",
+                tr("Порядок", "Reorder"), tr("Приложения", "Library"), "AirPlay",
+                tr("Закреплённые", "Pinned apps")};
+    }
+
+    private TextView action(String text) {
+        TextView view = label(text, 12, 0xDDFFFFFF);
+        view.setId(View.generateViewId());
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        view.setPadding(dp(14), 0, dp(10), 0);
+        view.setFocusable(true);
+        view.setFocusableInTouchMode(true);
+        view.setBackground(focusBackground(0x12FFFFFF));
+        return view;
+    }
+
+    private void editAppearance(WidgetVisibility widget, String label) {
+        WidgetAppearance appearance = WidgetAppearance.read(context, widget);
+        String[] positions = {tr("Сверху слева", "Top left"), tr("Сверху по центру", "Top center"),
+                tr("Сверху справа", "Top right"), tr("Снизу слева", "Bottom left"),
+                tr("Снизу по центру", "Bottom center"), tr("Снизу справа", "Bottom right")};
+        String[] choices = {
+                tr("Расположение: ", "Position: ") + positions[appearance.position],
+                tr("Размер: ", "Size: ") + appearance.size + "%",
+                tr("Непрозрачность: ", "Opacity: ") + appearance.opacity + "%",
+                tr("Исходный вид", "Original appearance")};
+        new AlertDialog.Builder(context).setTitle(label).setItems(choices, (dialog, which) -> {
+            if (which == 0) {
+                choose(widget, "position", positions, new int[]{0,1,2,3,4,5}, appearance.position, choices[0]);
+            } else if (which == 1) {
+                choose(widget, "size", new String[]{"60%","80%","100%","125%","150%"},
+                        new int[]{60,80,100,125,150}, appearance.size, choices[1]);
+            } else if (which == 2) {
+                choose(widget, "opacity", new String[]{"25%","50%","75%","100%"},
+                        new int[]{25,50,75,100}, appearance.opacity, choices[2]);
+            } else {
+                SharedPreferences.Editor edit = WidgetVisibility.prefs(context).edit();
+                WidgetAppearance.reset(edit, widget);
+                edit.apply();
+                changed.run();
+                renderPreview();
+            }
+        }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void choose(WidgetVisibility widget, String field, String[] labels, int[] values, int current, String title) {
+        int checked = -1;
+        for (int i = 0; i < values.length; i++) if (values[i] == current) checked = i;
+        new AlertDialog.Builder(context).setTitle(title).setSingleChoiceItems(labels, checked, (dialog, index) -> {
+            WidgetVisibility.prefs(context).edit().putInt(WidgetAppearance.key(widget, field), values[index]).apply();
+            changed.run();
+            renderPreview();
+            dialog.dismiss();
+        }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private TextView segment(int label) {
