@@ -11,6 +11,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check launcher settings and widget navigation
+        run: |
+          python3 -m unittest discover -s tests -p test_launcher_settings_rows.py -v
+          python3 -m unittest discover -s tests -p test_widget_panel.py -v
       - name: Fetch pinned AirPlay receiver
         uses: actions/checkout@v4
         with:

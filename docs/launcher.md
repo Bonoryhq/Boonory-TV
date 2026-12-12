@@ -49,6 +49,9 @@ Themes set the same keys plus a background colour and a wallpaper.
 
 ## Launcher settings and the default home
 
+Opening Home or Sleep widgets from the Settings tab moves focus to the widget controls.
+Press **Back** to return to the same settings row. Opening Widgets directly keeps the usual Back behaviour.
+
 Click **Settings** for the TV's own settings. Hold OK on it for its menu:
 
 - **Launcher settings**. With `launcher_settings_button` a click opens those instead, and the menu
@@ -71,31 +74,12 @@ app library) and **App info** where the firmware has that page. Add to dock asks
 swaps the app into it; Replace asks for the app instead, and the two swap places. Back goes a step back,
 and from the first step it leaves the menu. An empty dock place has no menu.
 
-**Boonory TV:** the house icon opens the side panel. Select **Widgets** between Wallpapers and Settings, then Home screen or Screensaver. The sample wallpaper preview updates immediately; switches save automatically, and Reset defaults affects only the selected screen. No additional download is needed.
+**Boonory TV:** the house icon opens **Settings** in the side panel, next to **Wallpapers** and **Widgets**. Press Down to enter Settings. Changes are saved immediately.
 
-The launcher's own page has these rows, top to bottom:
-
-- **Reorder apps**, only with `launcher_settings_button`, the same as the menu's.
-- **Apps per row** 4, 5, 6 or 7; **Rows below dock** 0 to 3, how many rows of tiles stay visible under the
-  dock band; **Dock band opacity** 100%, 70%, 50% or 30%. The last two only do anything while the dock is
-  its own row (`dock_row`, on by default).
-- **Clock**: **System** follows the TV's 12- or 24-hour setting; **12-hour** or **24-hour** sets the launcher's
-  clocks (Home and the clock screensaver) to that, whatever the TV uses (`clock_format` in a theme).
-- **Home screen widgets**: independently show or hide the clock, date, greeting, and weather.
-- **Screensaver widgets**: independently show or hide the clock, date, and weather. Switch all off for wallpaper only.
-  Widget choices are independent of wallpaper/theme settings; Reset defaults in the Widgets tab restores only that screen.
-- **Wallpaper**: one picture from the theme's collection (or its `wallpaper.jpg`), **None**, or **Theme
-  default**. A pick holds that picture and stops the rotation until you choose Theme default, press
-  Follow theme, or push the theme again.
-- **Animations** on or off, and **Advanced effects** (tile lift, icon zoom and smooth ambient-colour
-  transitions; they may use more memory) once animations are on.
-- **Open on start**, only with `open_on_start_choice`: Off, or an app that opens instead of Home the first
-  time Home comes up after the TV starts. Once per boot, so Home and Back still reach the launcher.
-- **Follow theme (reset on-TV choices)**, which clears every choice above. Pushing or resetting a theme
-  clears them too.
-- **Screen mirroring** opens the Google Cast and optional AirPlay receiver panel.
-- **Choose default home** opens Android's home picker, and **TV system settings** the TV's own settings
-  page.
+- **Dock:** **Dock Columns** 4, 5, 6 or 7; **Rows below dock** 0 to 3; **Dock band opacity** 100%, 70%, 50% or 30%. The extra rows scroll beneath the dock. The last two controls apply to a separate dock row (`dock_row`). To move an app, hold OK on its tile and choose **Move**, even if the theme hides the other tile actions.
+- **Wallpapers & Audio:** theme **Wallpaper** (selected picture, **None**, or **Theme default**), **18+ Content**, **Rotation**, **Order**, and **Video Sound**. A fixed theme picture overrides rotation until its choice is cleared.
+- **Home Screen:** **Animations**, **Advanced effects** (requires animations), **Clock Format**, **Weather City**, **Home screen widgets**, and **Screensaver widgets**. The Widgets tab previews each screen independently; hiding all screensaver widgets leaves just the wallpaper.
+- **System:** **Open on start** when enabled by the theme, **Choose default home**, **Screen mirroring**, **Boonory TV Update**, and **TV Settings (Android)**. **Follow theme (reset on-TV choices)** clears local dock, motion, theme wallpaper, clock-format, and startup overrides, not widgets, wallpaper packs or AirPlay settings.
 
 **Change the default home:** Launcher settings and the optional Default-home tile
 (`show_home_settings_shortcut`) open Android's home picker. Choose the original launcher to stop using
@@ -141,6 +125,40 @@ tools/tv.py 'settings put secure screensaver_components com.gathin.tvhome/.Clock
 ```
 
 ## Remote keys
+
+### Assign an app with the remote
+
+Open **Settings → System → Remote buttons → Assign a button**. Press and release a colour,
+number or supported app key, then select an installed app. Select the saved row to change or
+unassign it. Back cancels without changing the existing binding.
+
+- **Assign a hold** lets one key open a second app. Select a saved button to see both gestures
+  and change or remove either independently. A press lasting at least 500 ms selects the hold
+  app on release, never both. There is no timer delaying a tap. Without a hold binding a slow
+  press still opens the normal app. A hold-only binding does nothing on a short press. A missing
+  hold app never falls back to launching a different app.
+- **Test a button** shows the key and scan codes received, reservations and both assignments.
+  It never launches a mapped app or saves anything. If no code appears the TV may be keeping
+  the key. System controls retain their usual behaviour.
+- **Pause all shortcuts** disables Home shortcuts immediately without clearing them.
+  **Enable all shortcuts** restores them, including after a restart.
+- Shortcuts fire **only on the focused Home screen**, not in other apps, the library, a popup,
+  a dialog or tile editing. No accessibility setup or new permissions are required.
+- The TV must deliver both the press and the release. Firmware may keep branded buttons.
+  Navigation, OK, Back, Home, volume, power, menu, settings and input are not assignable.
+  The launched app is resolved again on the next press; unavailable or excluded apps pass through.
+- A binding uses the Android key code **and** scan code. Two buttons with the same key code but
+  different scan codes can launch different apps. Identical pairs on different remotes share a
+  binding. The transient Android device ID is checked during a press, never stored.
+- Existing theme assignments and reserved keys take priority. This on-screen list is private to
+  the launcher and does **not** modify the optional helpers or `app_keys` described below.
+
+**TV check:** Assign two keys, reopen Home and test each. Hold one, then interrupt a press by
+leaving Home. Expect one launch on normal release and none on return. Reassign, restart and
+unassign. Check a removed app, a reserved key, library, editor and popup; all must keep normal
+behaviour. Verify that Settings remains reachable with the D-pad.
+
+### Optional theme and system helpers
 
 - An optional accessibility service keeps the remote's **Input** button working on Google TV
   (`INPUT_KEY_SERVICE=1` at install).
