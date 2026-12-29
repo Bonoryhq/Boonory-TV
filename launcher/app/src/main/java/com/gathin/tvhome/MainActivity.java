@@ -404,6 +404,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         public void onInputRemoved(String inputId) {
             updateInputsButton();
         }
+
+        @Override
+        public void onInputStateChanged(String inputId, int state) {
+            HdmiSignalWatch.onInputStateChanged(MainActivity.this, inputId, state);
+        }
     };
     /** Listens for any VPN coming up or going down, even one this app's traffic is excluded from. */
     private final ConnectivityManager.NetworkCallback vpnCallback = new ConnectivityManager.NetworkCallback() {
@@ -507,6 +512,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         openOnStartChoice = cfg.openOnStartChoice;
         openOnStartWaitMs = cfg.openOnStartNetworkWait * 1000L;
         openOnStartOnWake = OpenOnStart.onWake(cfg.openOnStartChoice, cfg.openOnStartOnWake);
+        HdmiSignalWatch.setEnabled(HdmiSignalWatch.isEnabled(this, cfg));
         liveTvAction = cfg.liveTvAction;
         liveTvInputId = cfg.liveTvInputId;
         appLibraryEnabled = cfg.appLibrary;
@@ -1142,6 +1148,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onResume();
         resumed = true;
         inFront = true;
+        HdmiSignalWatch.onHomeResumed();
         // A festival that started or ended while Home was in the background: rebuild with or without it.
         if (festive != festival.active(LocalDate.now())) {
             recreate();
@@ -3513,8 +3520,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         Integer source = mappedSource(sourceId);
         if (source != null && source >= 0 && !inputAction.isEmpty()) {
             try {
-                startActivity(inputActionIntent().putExtra("input", source.intValue())
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                Intent intent = inputActionIntent().putExtra("input", source.intValue())
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+                HdmiSignalWatch.onInputOpened(this, tim, inputId, resolveInputPackage(intent));
                 return;
             } catch (ActivityNotFoundException | SecurityException e) {
                 // fall through to the standard way
@@ -3524,7 +3533,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // ExternalSourceActivity). Its firmware answers the standard channel URI with "unsupported", so the
             // row goes straight there; the picker is the overlay the remote's Source button opens.
             try {
-                startActivity(inputActionIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                Intent intent = inputActionIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+                HdmiSignalWatch.onInputOpened(this, tim, inputId, resolveInputPackage(intent));
                 return;
             } catch (ActivityNotFoundException | SecurityException e) {
                 // fall through to the standard way
@@ -3539,13 +3550,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // channel URI too, and with two or more handlers Android shows a chooser instead of the input (WhaleOS).
         if (!liveTvPkg.isEmpty()) {
             try {
-                startActivity(new Intent(view).setPackage(liveTvPkg));
+                Intent targeted = new Intent(view).setPackage(liveTvPkg);
+                startActivity(targeted);
+                HdmiSignalWatch.onInputOpened(this, tim, inputId, resolveInputPackage(targeted));
                 return;
             } catch (ActivityNotFoundException | SecurityException ignored) {
             }
         }
         try {
             startActivity(view);
+            HdmiSignalWatch.onInputOpened(this, tim, inputId, resolveInputPackage(view));
             return;
         } catch (ActivityNotFoundException | SecurityException e) {
             if (inputAction.isEmpty()) {
@@ -3553,7 +3567,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 return;
             }
         }
-        open(inputActionIntent().setDataAndType(uri, "vnd.android.cursor.item/channel"));
+        Intent fallback = inputActionIntent().setDataAndType(uri, "vnd.android.cursor.item/channel");
+        open(fallback);
+        HdmiSignalWatch.onInputOpened(this, tim, inputId, resolveInputPackage(fallback));
+    }
+
+    private String resolveInputPackage(Intent intent) {
+        ComponentName comp = intent.resolveActivity(getPackageManager());
+        if (comp != null) return comp.getPackageName();
+        return intent.getPackage() != null ? intent.getPackage() : liveTvPkg;
     }
 
     /** `input_action` as an intent: an explicit component when it reads "package/.Activity", else an action. */

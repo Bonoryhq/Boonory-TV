@@ -1081,6 +1081,14 @@ public final class WallpaperHubActivity extends Activity {
             settingsContainer.addView(makeSettingRow(getString(R.string.open_on_start_label),
                     openOnStartLabel(prefs), dp, val -> showOpenOnStartPicker(prefs, val)));
         }
+        final boolean[] hdmiWatch = {HdmiSignalWatch.isEnabled(this, cfg)};
+        settingsContainer.addView(makeSettingRow(tr("HDMI без сигнала → Домой", "HDMI no signal → Home"),
+                onOff(hdmiWatch[0]), dp, val -> {
+            hdmiWatch[0] = !hdmiWatch[0];
+            prefs.edit().putBoolean(Config.HDMI_NO_SIGNAL_HOME_KEY, hdmiWatch[0]).apply();
+            HdmiSignalWatch.setEnabled(hdmiWatch[0]);
+            val.setText(onOff(hdmiWatch[0]));
+        }));
         settingsContainer.addView(makeSettingRow(getString(R.string.home_settings),
                 tr("Открыть", "Open"), dp, val -> openSettingsActivity(new Intent(this, HomeSettingsActivity.class))));
         settingsContainer.addView(makeSettingRow(getString(R.string.screen_mirroring),
@@ -1130,6 +1138,7 @@ public final class WallpaperHubActivity extends Activity {
                         prefs.edit().remove("columns").remove(Config.ROWS_BELOW_DOCK_KEY).remove("animations")
                                 .remove("advanced_effects").remove(Config.WALLPAPER_CHOICE_KEY)
                                 .remove(Config.DOCK_OPACITY_KEY).remove(Config.CLOCK_FORMAT_KEY)
+                                .remove(Config.HDMI_NO_SIGNAL_HOME_KEY)
                                 .remove(OpenOnStart.KEY).apply();
                         markLayoutChanged();
                         buildSettingsTab();

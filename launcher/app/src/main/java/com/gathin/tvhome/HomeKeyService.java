@@ -17,6 +17,7 @@ import android.os.SystemClock;
 import android.os.UserManager;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.media.tv.TvInputManager;
 import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.ViewConfiguration;
@@ -98,6 +99,8 @@ public class HomeKeyService extends AccessibilityService {
     private boolean steppingOut;
     /** The bound helper, so the opt-in broadcast can arm it without waiting for a new connection. */
     static HomeKeyService running;
+    /** Watches the active HDMI input for signal loss while Home is in the background. */
+    private TvInputManager.TvInputCallback hdmiInputCallback;
 
     @Override
     protected void onServiceConnected() {
@@ -158,6 +161,7 @@ public class HomeKeyService extends AccessibilityService {
         }
         if (gamepads != null) gamepads.stop();
         if (consumeVolumeKeys) VolumeKeys.stop();
+        unregisterHdmiCallback();
         super.onDestroy();
     }
 
@@ -208,6 +212,10 @@ public class HomeKeyService extends AccessibilityService {
         frontAppKeys = RemoteKeys.parseFrontAppKeys(config.appKeys);
         frontAppScancodes = RemoteKeys.parseFrontAppScancodes(config.appKeys);
         boolean watchFront = !frontAppKeys.isEmpty() || !frontAppScancodes.isEmpty();
+        boolean watchHdmi = HdmiSignalWatch.isEnabled(this, config);
+        HdmiSignalWatch.setEnabled(watchHdmi);
+        if (watchHdmi) registerHdmiCallback();
+        else unregisterHdmiCallback();
         stockHome.clear();
         stockHomePackage = config.stockHomeRedirect;
         if (!config.stockHomeRedirect.isEmpty()) {
@@ -246,7 +254,7 @@ public class HomeKeyService extends AccessibilityService {
         }
         // home_key_service.xml subscribes to no events, so the redirects ask for window changes only when one is on.
         AccessibilityServiceInfo info = getServiceInfo();
-        if (info != null && (!stockHome.isEmpty() || !powerOnLiveTv.isEmpty() || watchFront)) {
+        if (info != null && (!stockHome.isEmpty() || !powerOnLiveTv.isEmpty() || watchFront || watchHdmi)) {
             info.eventTypes |= AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
             // setServiceInfo() rewrites flags and drops the XML's flagRequestFilterKeyEvents, so a
             // key_filter build that also uses a window-watching redirect loses key filtering (gear/app
@@ -342,13 +350,15 @@ public class HomeKeyService extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
-        // app_keys "front:" entries: only activities count, so a toast or the volume bar doesn't change the app in front.
-        if ((!frontAppKeys.isEmpty() || !frontAppScancodes.isEmpty())
-                && event.getPackageName() != null && event.getClassName() != null) {
+        // app_keys "front:" entries & HDMI watch: only activities count, so a toast or volume bar doesn't change it.
+        if (event.getPackageName() != null && event.getClassName() != null) {
             try {
                 ComponentName window = new ComponentName(event.getPackageName().toString(), event.getClassName().toString());
                 getPackageManager().getActivityInfo(window, 0);
-                RemoteKeys.frontPackage = window.getPackageName();
+                if (!frontAppKeys.isEmpty() || !frontAppScancodes.isEmpty()) {
+                    RemoteKeys.frontPackage = window.getPackageName();
+                }
+                HdmiSignalWatch.onWindowChanged(this, window.getPackageName());
             } catch (PackageManager.NameNotFoundException notAnActivity) {
                 // a dialog, panel or overlay: the app under it is still in front
             }
@@ -535,6 +545,34 @@ public class HomeKeyService extends AccessibilityService {
 
     static boolean isShortPress(long downTime, long upTime, long longPressTimeout) {
         return upTime - downTime < longPressTimeout;
+    }
+
+    boolean shouldUseDirectHome() {
+        return stockHomeStays();
+    }
+
+    void openHomeFromWatch() {
+        openHome();
+    }
+
+    private void registerHdmiCallback() {
+        if (hdmiInputCallback != null) return;
+        TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
+        if (tim == null) return;
+        hdmiInputCallback = new TvInputManager.TvInputCallback() {
+            @Override
+            public void onInputStateChanged(String inputId, int state) {
+                HdmiSignalWatch.onInputStateChanged(HomeKeyService.this, inputId, state);
+            }
+        };
+        tim.registerCallback(hdmiInputCallback, handler);
+    }
+
+    private void unregisterHdmiCallback() {
+        if (hdmiInputCallback == null) return;
+        TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
+        if (tim != null) tim.unregisterCallback(hdmiInputCallback);
+        hdmiInputCallback = null;
     }
 
     private void openHome() {
