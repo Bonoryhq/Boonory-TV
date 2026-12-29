@@ -1,11 +1,14 @@
 package com.gathin.tvhome;
 
-import android.content.Intent;
 import android.media.tv.TvInputManager;
 import org.junit.Test;
 
+import java.util.Arrays;
+import java.util.Collections;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class HdmiSignalWatchTest {
@@ -56,10 +59,36 @@ public class HdmiSignalWatchTest {
     }
 
     @Test
-    public void defaultLauncherIntentTargetsCategoryHome() {
-        Intent intent = HdmiSignalWatch.defaultLauncherIntent();
-        assertEquals(Intent.ACTION_MAIN, intent.getAction());
-        assertTrue(intent.hasCategory(Intent.CATEGORY_HOME));
-        assertEquals(null, intent.getPackage());
+    public void selectsAnotherConnectedHdmiBeforeFallingBackToHome() {
+        HdmiSignalWatch.Candidate laptop = new HdmiSignalWatch.Candidate(
+                "hdmi/HW5", "", TvInputManager.INPUT_STATE_DISCONNECTED);
+        HdmiSignalWatch.Candidate console = new HdmiSignalWatch.Candidate(
+                "hdmi/HW6/1", "hdmi/HW6", TvInputManager.INPUT_STATE_CONNECTED);
+        HdmiSignalWatch.Candidate empty = new HdmiSignalWatch.Candidate(
+                "hdmi/HW7", "", TvInputManager.INPUT_STATE_DISCONNECTED);
+
+        assertEquals("hdmi/HW6/1", HdmiSignalWatch.selectConnectedCandidate(
+                Arrays.asList(laptop, console, empty), "hdmi/HW5", ""));
+    }
+
+    @Test
+    public void returnsNullWhenNoOtherHdmiHasSignal() {
+        HdmiSignalWatch.Candidate laptop = new HdmiSignalWatch.Candidate(
+                "hdmi/HW5", "", TvInputManager.INPUT_STATE_CONNECTED_STANDBY);
+        HdmiSignalWatch.Candidate standbyBox = new HdmiSignalWatch.Candidate(
+                "hdmi/HW6/1", "hdmi/HW6", TvInputManager.INPUT_STATE_CONNECTED_STANDBY);
+
+        assertNull(HdmiSignalWatch.selectConnectedCandidate(
+                Arrays.asList(laptop, standbyBox), "hdmi/HW5", ""));
+        assertNull(HdmiSignalWatch.selectConnectedCandidate(
+                Collections.singletonList(laptop), "hdmi/HW5", ""));
+    }
+
+    @Test
+    public void neverSwitchesBackToSamePortOrSibling() {
+        HdmiSignalWatch.Candidate sibling = new HdmiSignalWatch.Candidate(
+                "hdmi/HW5/2", "hdmi/HW5", TvInputManager.INPUT_STATE_CONNECTED);
+        assertNull(HdmiSignalWatch.selectConnectedCandidate(
+                Collections.singletonList(sibling), "hdmi/HW5/1", "hdmi/HW5"));
     }
 }

@@ -3506,83 +3506,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      *  throws SecurityException, which used to take Home down with it (YaOS before the manifest asked
      *  for ACCESS_TV_SOURCE). */
     private void openInput(String inputId) {
-        // A CEC device is a child input of its HDMI port; the vendor source number belongs to the port
-        // (MiTV-MFFU0). Only that lookup uses the parent: the generic path below still opens the child.
-        String sourceId = inputId;
         TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
-        if (tim != null) {
-            try {
-                TvInputInfo info = tim.getTvInputInfo(inputId);
-                if (info != null && info.getParentId() != null) sourceId = info.getParentId();
-            } catch (RuntimeException ignored) {
-            }
+        String[] targetPkg = new String[1];
+        if (HdmiSignalWatch.launchInput(this, tim, inputId, liveTvPkg, inputAction,
+                inputSources, inputUriScheme, targetPkg)) {
+            HdmiSignalWatch.onInputOpened(this, tim, inputId, targetPkg[0]);
+        } else {
+            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
         }
-        Integer source = mappedSource(sourceId);
-        if (source != null && source >= 0 && !inputAction.isEmpty()) {
-            try {
-                Intent intent = inputActionIntent().putExtra("input", source.intValue())
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(intent);
-                HdmiSignalWatch.onInputOpened(this, tim, inputId, resolveInputPackage(intent));
-                return;
-            } catch (ActivityNotFoundException | SecurityException e) {
-                // fall through to the standard way
-            }
-        } else if (source == null && InputSources.isComponent(inputAction)) {
-            // An activity named in input_action is the vendor's own source picker (Xiaomi: tvplayer's
-            // ExternalSourceActivity). Its firmware answers the standard channel URI with "unsupported", so the
-            // row goes straight there; the picker is the overlay the remote's Source button opens.
-            try {
-                Intent intent = inputActionIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(intent);
-                HdmiSignalWatch.onInputOpened(this, tim, inputId, resolveInputPackage(intent));
-                return;
-            } catch (ActivityNotFoundException | SecurityException e) {
-                // fall through to the standard way
-            }
-        }
-        Uri uri = TvContract.buildChannelUriForPassthroughInput(inputId);
-        Intent view = (inputUriScheme.isEmpty()
-                ? new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "vnd.android.cursor.item/channel")
-                : new Intent(Intent.ACTION_VIEW, uri.buildUpon().scheme(inputUriScheme).build()))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        // Aim it at the TV app first: apps installed later (a streaming app, a file manager) can claim the same
-        // channel URI too, and with two or more handlers Android shows a chooser instead of the input (WhaleOS).
-        if (!liveTvPkg.isEmpty()) {
-            try {
-                Intent targeted = new Intent(view).setPackage(liveTvPkg);
-                startActivity(targeted);
-                HdmiSignalWatch.onInputOpened(this, tim, inputId, resolveInputPackage(targeted));
-                return;
-            } catch (ActivityNotFoundException | SecurityException ignored) {
-            }
-        }
-        try {
-            startActivity(view);
-            HdmiSignalWatch.onInputOpened(this, tim, inputId, resolveInputPackage(view));
-            return;
-        } catch (ActivityNotFoundException | SecurityException e) {
-            if (inputAction.isEmpty()) {
-                Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
-                return;
-            }
-        }
-        Intent fallback = inputActionIntent().setDataAndType(uri, "vnd.android.cursor.item/channel");
-        open(fallback);
-        HdmiSignalWatch.onInputOpened(this, tim, inputId, resolveInputPackage(fallback));
-    }
-
-    private String resolveInputPackage(Intent intent) {
-        ComponentName comp = intent.resolveActivity(getPackageManager());
-        if (comp != null) return comp.getPackageName();
-        return intent.getPackage() != null ? intent.getPackage() : liveTvPkg;
-    }
-
-    /** `input_action` as an intent: an explicit component when it reads "package/.Activity", else an action. */
-    private Intent inputActionIntent() {
-        ComponentName component = InputSources.isComponent(inputAction)
-                ? ComponentName.unflattenFromString(inputAction) : null;
-        return component != null ? new Intent().setComponent(component) : new Intent(inputAction);
     }
 
     /** Dropdown menu under the Inputs pill: HDMI ports (with connection state), AV and Live TV. */
